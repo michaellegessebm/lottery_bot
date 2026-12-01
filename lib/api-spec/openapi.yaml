@@ -96,6 +96,54 @@ paths:
           description: Hold expired or reference is invalid
         "404":
           description: Reservation not found
+  /lottery/reservations/{reservationId}/cancel:
+    post:
+      operationId: cancelLotteryReservation
+      tags: [lottery]
+      summary: Cancel an unpaid reservation before it expires
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelReservationInput"
+      responses:
+        "200":
+          description: Reservation cancelled and choice released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "400":
+          description: Reservation is no longer cancellable
+        "404":
+          description: Reservation not found
+  /lottery/language:
+    post:
+      operationId: setLotteryLanguage
+      tags: [lottery]
+      summary: Save the player's preferred language
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LanguagePreferenceInput"
+      responses:
+        "200":
+          description: Language preference saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+        "401":
+          description: Invalid Telegram session
   /admin/state:
     post:
       operationId: getAdminState
@@ -207,6 +255,23 @@ components:
           minLength: 1
           maxLength: 120
       required: [initData, reference]
+    CancelReservationInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+      required: [initData]
+    LanguagePreferenceInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+        language:
+          type: string
+          enum: [en, am]
+      required: [initData, language]
     ReviewReservationInput:
       type: object
       properties:
@@ -239,7 +304,10 @@ components:
           type: string
         username:
           type: ["string", "null"]
-      required: [telegramId, firstName, username]
+        language:
+          type: string
+          enum: [en, am]
+      required: [telegramId, firstName, username, language]
     Draw:
       type: object
       properties:
@@ -268,7 +336,7 @@ components:
           type: integer
         status:
           type: string
-          enum: [held, pending, paid, rejected, expired, won, lost]
+          enum: [held, pending, paid, rejected, expired, cancelled, won, lost]
         heldUntil:
           type: string
         transactionReference:

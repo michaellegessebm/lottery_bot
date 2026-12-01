@@ -1,0 +1,184 @@
+export type Language = "en" | "am";
+
+const english = {
+  welcome:
+    "Welcome, {{name}}. Choose a number from 1–100 or a group from 1–10 through 91–100. Each choice costs {{price}} Birr. A choice is held for 15 minutes while you pay. After you send your transaction reference, an administrator reviews it before the draw.",
+  chooseNumber: "Choose a number",
+  chooseGroup: "Choose a group",
+  openMiniApp: "Open Lottery Mini App",
+  adminMenu: "Admin panel",
+  language: "Language / ቋንቋ",
+  chooseLanguage: "Choose your language.",
+  languageSaved: "Language updated.",
+  mainMenu: "Main menu",
+  backToMenu: "Back to main menu",
+  numberPrompt: "Choose one available number from 1 to 100.",
+  groupPrompt:
+    "Choose one available group. Groups are 1–10, 11–20, and so on through 91–100.",
+  choicesAvailable: "{{count}} choices available.",
+  held:
+    "Your {{game}} choice {{choice}} is held until {{time}} East Africa Time.\n\nDeposit {{price}} Birr using:\n{{instructions}}\n\nThen reply with your transaction reference. The administrator will review it. A reference alone does not confirm payment.",
+  cancelHold: "Cancel this hold",
+  cancelNotAllowed:
+    "This reservation can only be cancelled before the 15-minute hold expires and before you submit a payment reference.",
+  cancelNoActive:
+    "You have no cancellable unpaid hold. After a payment reference is submitted, only an administrator can review or release the reservation.",
+  cancelled:
+    "Your {{game}} choice {{choice}} was cancelled. It is available for someone else now.",
+  expired:
+    "Your 15-minute hold for {{game}} {{choice}} expired. That choice has been released. Use the menu below to choose again.",
+  referenceReceived:
+    "Reference received for {{game}} {{choice}}. It is waiting for administrator review. Your choice stays reserved until the draw is announced.",
+  noHold:
+    "I couldn't find an active hold for your account. Use the menu to choose an available number or group.",
+  statusNone: "You have no current reservations.",
+  statusEntry:
+    "#{{id}} {{game}} {{choice}} — {{status}}{{timeSuffix}}",
+  statusHeld: "held",
+  statusPending: "awaiting review",
+  statusPaid: "confirmed",
+  statusRejected: "rejected",
+  statusExpired: "expired",
+  statusCancelled: "cancelled",
+  statusWon: "won",
+  statusLost: "not selected",
+  paymentApproved:
+    "Your payment reference was approved. Your {{game}} choice {{choice}} is confirmed.",
+  paymentRejected:
+    "Your payment reference was rejected and the choice was released. Use the menu to choose again.",
+  adminRequired: "Administrator access is required.",
+  adminStats:
+    "Admin panel\nPlayers: {{players}}\nActive choices: {{active}}\nPayments to review: {{pending}}\n\nUse the buttons below or these commands:\n/pending\n/approve ID\n/reject ID\n/draw number 42\n/draw group 42",
+  pendingNone: "There are no payment references waiting for review.",
+  pendingEntry:
+    "#{{id}} {{name}} — {{game}} {{choice}} — reference: {{reference}}",
+  approve: "Approve",
+  reject: "Reject",
+  reviewDone: "Reservation #{{id}} reviewed.",
+  reviewUsage: "Usage: /approve ID or /reject ID",
+  drawUsage: "Usage: /draw number 42 or /draw group 42",
+  drawPending:
+    "Review all submitted transaction references before announcing the result.",
+  drawResult:
+    "Result announced. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}",
+  noWinners: "No confirmed players chose the winning option.",
+  winnerNames: "Winners: {{names}}.",
+  winnerNotice:
+    "The {{game}} draw result is {{number}}. Your choice matched. You won. The administrator will contact you about the prize.",
+  nonWinnerNotice:
+    "The {{game}} draw result is {{number}}. Your choice did not win this draw.",
+  unknownAdmin: "Unknown administrator command. Use /admin for help.",
+  unknownCommand: "Use /start to choose a game or /status to check your reservation.",
+  privateChat: "For privacy, please continue in a private chat with the lottery bot.",
+  callbackUnavailable: "This action is no longer available.",
+  callbackPrivate: "Please continue in a private chat.",
+  callbackChat: "Open the bot chat to continue.",
+  actionFailed: "That action could not be completed. Please try again.",
+  holdCancelledNotice: "Hold cancelled.",
+  adminPending: "Payment references",
+  adminDrawNumber: "Announce number result",
+  adminDrawGroup: "Announce group result",
+  adminDrawPrompt:
+    "Send /draw {{game}} followed by the winning number from 1 to 100.",
+  adminMenuTitle: "Admin controls",
+  usageMyId: "Your Telegram user ID is {{id}}.",
+  referenceDuplicate: "That transaction reference has already been submitted.",
+} as const;
+
+type BotMessageKey = keyof typeof english;
+
+const amharic: Record<BotMessageKey, string> = {
+  welcome:
+    "እንኳን ደህና መጡ፣ {{name}}። ከ1–100 ውስጥ ቁጥር ወይም ከ1–10 እስከ 91–100 ያለ ቡድን ይምረጡ። እያንዳንዱ ምርጫ {{price}} ብር ነው። ክፍያውን ለመፈጸም ምርጫዎ ለ15 ደቂቃ ይያዛል። የግብይት ማጣቀሻ ቁጥር ከላኩ በኋላ አስተዳዳሪው ያረጋግጠዋል።",
+  chooseNumber: "ቁጥር ይምረጡ",
+  chooseGroup: "ቡድን ይምረጡ",
+  openMiniApp: "የሎተሪ መተግበሪያን ክፈት",
+  adminMenu: "የአስተዳዳሪ ምናሌ",
+  language: "Language / ቋንቋ",
+  chooseLanguage: "የሚመርጡትን ቋንቋ ይምረጡ።",
+  languageSaved: "ቋንቋው ተቀይሯል።",
+  mainMenu: "ዋና ምናሌ",
+  backToMenu: "ወደ ዋና ምናሌ",
+  numberPrompt: "ከ1 እስከ 100 ያለ ክፍት ቁጥር ይምረጡ።",
+  groupPrompt:
+    "ክፍት ቡድን ይምረጡ። ቡድኖቹ 1–10፣ 11–20 እና በዚሁ መልኩ እስከ 91–100 ናቸው።",
+  choicesAvailable: "{{count}} ምርጫዎች ክፍት ናቸው።",
+  held:
+    "የ{{game}} ምርጫዎ {{choice}} እስከ {{time}} የምስራቅ አፍሪካ ሰዓት ድረስ ተይዟል።\n\n{{price}} ብር በዚህ መረጃ ይክፈሉ፦\n{{instructions}}\n\nከዚያ የግብይት ማጣቀሻ ቁጥሩን ይላኩ። አስተዳዳሪው ያረጋግጠዋል። ማጣቀሻ ቁጥር ብቻውን ክፍያ መፈጸሙን አያረጋግጥም።",
+  cancelHold: "ይህን ይዞታ ሰርዝ",
+  cancelNotAllowed:
+    "ይህ ይዞታ የ15 ደቂቃው ጊዜ ከማለቁ እና የክፍያ ማጣቀሻ ቁጥር ከመላኩ በፊት ብቻ ሊሰረዝ ይችላል።",
+  cancelNoActive:
+    "ሊሰረዝ የሚችል ያልተከፈለ ይዞታ የለዎትም። የክፍያ ማጣቀሻ ከተላከ በኋላ አስተዳዳሪ ብቻ ምርጫውን ሊያረጋግጥ ወይም ሊለቅ ይችላል።",
+  cancelled:
+    "የ{{game}} ምርጫዎ {{choice}} ተሰርዟል። ሌሎች ተጠቃሚዎች አሁን ሊመርጡት ይችላሉ።",
+  expired:
+    "የ{{game}} {{choice}} ይዞታዎ የ15 ደቂቃ ጊዜ አልቋል። ምርጫው ተለቋል። እንደገና ለመምረጥ ከታች ያለውን ምናሌ ይጠቀሙ።",
+  referenceReceived:
+    "ለ{{game}} {{choice}} የሰጡት ማጣቀሻ ደርሷል። አስተዳዳሪው እስኪያረጋግጥ ይጠብቁ። የሎተሪው ውጤት እስኪገለጽ ምርጫዎ ይጠበቃል።",
+  noHold:
+    "ንቁ የቁጥር ይዞታ አላገኘሁም። ክፍት ቁጥር ወይም ቡድን ለመምረጥ ምናሌውን ይጠቀሙ።",
+  statusNone: "አሁን ምንም የተያዘ ምርጫ የለዎትም።",
+  statusEntry:
+    "#{{id}} {{game}} {{choice}} — {{status}}{{timeSuffix}}",
+  statusHeld: "ተይዟል",
+  statusPending: "ማረጋገጫ በመጠባበቅ ላይ",
+  statusPaid: "ተረጋግጧል",
+  statusRejected: "አልተቀበለም",
+  statusExpired: "ጊዜው አልቋል",
+  statusCancelled: "ተሰርዟል",
+  statusWon: "አሸንፈዋል",
+  statusLost: "አልተመረጠም",
+  paymentApproved:
+    "የክፍያ ማጣቀሻዎ ተረጋግጧል። የ{{game}} ምርጫዎ {{choice}} ተረጋግጧል።",
+  paymentRejected:
+    "የክፍያ ማጣቀሻዎ አልተቀበለም፤ ምርጫው ተለቋል። እንደገና ለመምረጥ ምናሌውን ይጠቀሙ።",
+  adminRequired: "የአስተዳዳሪ ፈቃድ ያስፈልጋል።",
+  adminStats:
+    "የአስተዳዳሪ ምናሌ\nተጠቃሚዎች፦ {{players}}\nንቁ ምርጫዎች፦ {{active}}\nየሚጠብቁ ክፍያዎች፦ {{pending}}\n\nከታች ያሉትን ቁልፎች ወይም ትእዛዞች ይጠቀሙ፦\n/pending\n/approve ID\n/reject ID\n/draw number 42\n/draw group 42",
+  pendingNone: "ለማረጋገጥ የሚጠብቅ የክፍያ ማጣቀሻ የለም።",
+  pendingEntry:
+    "#{{id}} {{name}} — {{game}} {{choice}} — ማጣቀሻ፦ {{reference}}",
+  approve: "አጽድቅ",
+  reject: "ውድቅ አድርግ",
+  reviewDone: "ቁጥር #{{id}} ተመርምሯል።",
+  reviewUsage: "አጠቃቀም፦ /approve ID ወይም /reject ID",
+  drawUsage: "አጠቃቀም፦ /draw number 42 ወይም /draw group 42",
+  drawPending:
+    "ውጤቱን ከማወጅዎ በፊት የተላኩ ሁሉንም የክፍያ ማጣቀሻዎች ያረጋግጡ።",
+  drawResult:
+    "ውጤቱ ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}",
+  noWinners: "ከተረጋገጡ ተጫዋቾች መካከል አሸናፊውን ምርጫ የያዘ የለም።",
+  winnerNames: "አሸናፊዎች፦ {{names}}።",
+  winnerNotice:
+    "የ{{game}} ውጤት {{number}} ነው። ምርጫዎ ትክክል ነው፤ አሸንፈዋል። አስተዳዳሪው ስለ ሽልማቱ ያነጋግርዎታል።",
+  nonWinnerNotice:
+    "የ{{game}} ውጤት {{number}} ነው። በዚህ ዙር ምርጫዎ አላሸነፈም።",
+  unknownAdmin: "ያልታወቀ የአስተዳዳሪ ትእዛዝ። እገዛ ለማግኘት /admin ይጠቀሙ።",
+  unknownCommand: "ጨዋታ ለመምረጥ /start፣ የምርጫዎን ሁኔታ ለማየት /status ይጠቀሙ።",
+  privateChat: "ለደህንነት ከሎተሪ ቦቱ ጋር በግል ውይይት ይቀጥሉ።",
+  callbackUnavailable: "ይህ እርምጃ ከእንግዲህ አይገኝም።",
+  callbackPrivate: "እባክዎ በግል ውይይት ይቀጥሉ።",
+  callbackChat: "ለመቀጠል የቦቱን ውይይት ይክፈቱ።",
+  actionFailed: "ይህን እርምጃ ማጠናቀቅ አልተቻለም። እንደገና ይሞክሩ።",
+  holdCancelledNotice: "ይዞታው ተሰርዟል።",
+  adminPending: "የክፍያ ማጣቀሻዎች",
+  adminDrawNumber: "የቁጥር ውጤት አውጅ",
+  adminDrawGroup: "የቡድን ውጤት አውጅ",
+  adminDrawPrompt:
+    "ከ1 እስከ 100 ያለውን አሸናፊ ቁጥር በመጨመር /draw {{game}} ይላኩ።",
+  adminMenuTitle: "የአስተዳዳሪ ቁጥጥሮች",
+  usageMyId: "የTelegram ተጠቃሚ መለያዎ {{id}} ነው።",
+  referenceDuplicate: "ይህ የግብይት ማጣቀሻ አስቀድሞ ተልኳል።",
+};
+
+export function botText(
+  language: Language,
+  key: BotMessageKey,
+  values: Record<string, string | number> = {},
+): string {
+  const template = (language === "am" ? amharic : english)[key];
+  return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+    String(values[name] ?? ""),
+  );
+}

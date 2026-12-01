@@ -15,6 +15,7 @@ export const ReservationStatus = {
   paid: 'paid',
   rejected: 'rejected',
   expired: 'expired',
+  cancelled: 'cancelled',
   won: 'won',
   lost: 'lost',
 } as const;

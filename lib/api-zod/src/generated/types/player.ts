@@ -5,10 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PlayerLanguage } from './playerLanguage';
 
 export interface Player {
   telegramId: string;
   firstName: string;
   /** @nullable */
   username: string | null;
+  language: PlayerLanguage;
 }

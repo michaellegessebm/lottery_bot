@@ -31,7 +31,8 @@ export const GetLotteryStateResponse = zod.object({
   "player": zod.object({
   "telegramId": zod.string(),
   "firstName": zod.string(),
-  "username": zod.string().nullable()
+  "username": zod.string().nullable(),
+  "language": zod.enum(['en', 'am'])
 }),
   "ticketPriceBirr": zod.number(),
   "paymentInstructions": zod.string(),
@@ -46,7 +47,7 @@ export const GetLotteryStateResponse = zod.object({
   "id": zod.int(),
   "game": zod.enum(['number', 'group']),
   "choice": zod.int(),
-  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'won', 'lost']),
+  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'cancelled', 'won', 'lost']),
   "heldUntil": zod.string(),
   "transactionReference": zod.string().nullable(),
   "playerName": zod.string().nullable(),
@@ -77,7 +78,7 @@ export const ReserveLotteryChoiceResponse = zod.object({
   "id": zod.int(),
   "game": zod.enum(['number', 'group']),
   "choice": zod.int(),
-  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'won', 'lost']),
+  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'cancelled', 'won', 'lost']),
   "heldUntil": zod.string(),
   "transactionReference": zod.string().nullable(),
   "playerName": zod.string().nullable(),
@@ -106,11 +107,56 @@ export const SubmitPaymentReferenceResponse = zod.object({
   "id": zod.int(),
   "game": zod.enum(['number', 'group']),
   "choice": zod.int(),
-  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'won', 'lost']),
+  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'cancelled', 'won', 'lost']),
   "heldUntil": zod.string(),
   "transactionReference": zod.string().nullable(),
   "playerName": zod.string().nullable(),
   "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Cancel an unpaid reservation before it expires
+ */
+export const CancelLotteryReservationParams = zod.object({
+  "reservationId": zod.coerce.number().int()
+})
+
+
+
+
+export const CancelLotteryReservationBody = zod.object({
+  "initData": zod.string().min(1)
+})
+
+export const CancelLotteryReservationResponse = zod.object({
+  "id": zod.int(),
+  "game": zod.enum(['number', 'group']),
+  "choice": zod.int(),
+  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'cancelled', 'won', 'lost']),
+  "heldUntil": zod.string(),
+  "transactionReference": zod.string().nullable(),
+  "playerName": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Save the player's preferred language
+ */
+
+
+
+export const SetLotteryLanguageBody = zod.object({
+  "initData": zod.string().min(1),
+  "language": zod.enum(['en', 'am'])
+})
+
+export const SetLotteryLanguageResponse = zod.object({
+  "telegramId": zod.string(),
+  "firstName": zod.string(),
+  "username": zod.string().nullable(),
+  "language": zod.enum(['en', 'am'])
 })
 
 
@@ -136,7 +182,7 @@ export const GetAdminStateResponse = zod.object({
   "id": zod.int(),
   "game": zod.enum(['number', 'group']),
   "choice": zod.int(),
-  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'won', 'lost']),
+  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'cancelled', 'won', 'lost']),
   "heldUntil": zod.string(),
   "transactionReference": zod.string().nullable(),
   "playerName": zod.string().nullable(),
@@ -169,7 +215,7 @@ export const ReviewReservationResponse = zod.object({
   "id": zod.int(),
   "game": zod.enum(['number', 'group']),
   "choice": zod.int(),
-  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'won', 'lost']),
+  "status": zod.enum(['held', 'pending', 'paid', 'rejected', 'expired', 'cancelled', 'won', 'lost']),
   "heldUntil": zod.string(),
   "transactionReference": zod.string().nullable(),
   "playerName": zod.string().nullable(),

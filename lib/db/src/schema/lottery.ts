@@ -15,6 +15,7 @@ export const lotteryPlayers = pgTable(
     telegramId: text("telegram_id").notNull(),
     firstName: text("first_name").notNull(),
     username: text("username"),
+    language: text("language").notNull().default("en"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

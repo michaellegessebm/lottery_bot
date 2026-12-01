@@ -43,6 +43,25 @@ export interface PaymentReferenceInput {
   reference: string;
 }
 
+export interface CancelReservationInput {
+  /** @minLength 1 */
+  initData: string;
+}
+
+export type LanguagePreferenceInputLanguage = typeof LanguagePreferenceInputLanguage[keyof typeof LanguagePreferenceInputLanguage];
+
+
+export const LanguagePreferenceInputLanguage = {
+  en: 'en',
+  am: 'am',
+} as const;
+
+export interface LanguagePreferenceInput {
+  /** @minLength 1 */
+  initData: string;
+  language: LanguagePreferenceInputLanguage;
+}
+
 export interface ReviewReservationInput {
   /** @minLength 1 */
   initData: string;
@@ -68,11 +87,20 @@ export interface AnnounceDrawInput {
   winningNumber: number;
 }
 
+export type PlayerLanguage = typeof PlayerLanguage[keyof typeof PlayerLanguage];
+
+
+export const PlayerLanguage = {
+  en: 'en',
+  am: 'am',
+} as const;
+
 export interface Player {
   telegramId: string;
   firstName: string;
   /** @nullable */
   username: string | null;
+  language: PlayerLanguage;
 }
 
 export type DrawGame = typeof DrawGame[keyof typeof DrawGame];
@@ -118,6 +146,7 @@ export const ReservationStatus = {
   paid: 'paid',
   rejected: 'rejected',
   expired: 'expired',
+  cancelled: 'cancelled',
   won: 'won',
   lost: 'lost',
 } as const;

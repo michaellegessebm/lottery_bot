@@ -8,15 +8,18 @@ import { ArrowRight, BadgeCheck, CalendarClock, Check, ChevronDown, CircleAlert,
 import {
   AnnounceDrawInputGame,
   useAnnounceLotteryResult,
+  useCancelLotteryReservation,
   useGetAdminState,
   useGetLotteryState,
   useHealthCheck,
   useReserveLotteryChoice,
   useReviewReservation,
   useSubmitPaymentReference,
+  useSetLotteryLanguage,
 } from '@workspace/api-client-react';
 import type { Draw, Reservation } from '@workspace/api-client-react';
 import NotFound from '@/pages/not-found';
+import { t, type AppLanguage } from '@/lib/i18n';
 
 const queryClient = new QueryClient();
 
@@ -53,7 +56,9 @@ function AppFrame() {
   const lottery = useGetLotteryState();
   const admin = useGetAdminState();
   const reserve = useReserveLotteryChoice();
+  const cancel = useCancelLotteryReservation();
   const payment = useSubmitPaymentReference();
+  const saveLanguage = useSetLotteryLanguage();
   const review = useReviewReservation();
   const announce = useAnnounceLotteryResult();
   const health = useHealthCheck({ query: { refetchInterval: 60_000 } });
@@ -86,12 +91,13 @@ function AppFrame() {
 
   const state = lottery.data;
   const adminState = admin.data;
+  const language: AppLanguage = state?.player.language === 'am' ? 'am' : 'en';
   const unavailable = state?.unavailable;
   const activeReservations = useMemo(
     () => state?.reservations.filter((item) => ['held', 'pending', 'paid'].includes(item.status)) ?? [],
     [state?.reservations],
   );
-  const noticeError = reserve.error || payment.error || review.error || announce.error;
+  const noticeError = reserve.error || cancel.error || payment.error || review.error || announce.error;
   const errorText = noticeError instanceof Error ? noticeError.message : noticeError ? 'That action could not be completed. Please try again.' : '';
   const refreshPlayer = () => {
     if (session) lottery.mutate({ data: { initData: session } });
@@ -99,6 +105,30 @@ function AppFrame() {
   const refreshAdmin = () => {
     if (session && isAdminPath) admin.mutate({ data: { initData: session } });
   };
+
+  function updateLanguage(next: AppLanguage) {
+    if (!session || next === language) return;
+    saveLanguage.mutate(
+      { data: { initData: session, language: next } },
+      { onSuccess: () => refreshPlayer() },
+    );
+  }
+
+  function cancelHold(id: number) {
+    if (!session || !window.confirm(t(language, 'cancelConfirm'))) return;
+    cancel.mutate(
+      { reservationId: id, data: { initData: session } },
+      {
+        onSuccess: () => {
+          setReferenceFor(null);
+          setReference('');
+          setNotice(t(language, 'cancelled'));
+          refreshPlayer();
+        },
+        onError: () => setNotice(t(language, 'cancelNotAvailable')),
+      },
+    );
+  }
 
   function reserveChoice() {
     if (!session || selected === null) return;
@@ -169,13 +199,27 @@ function AppFrame() {
           </Link>
           <div className="flex items-center gap-3">
             {isAdminPath ? (
-              <Link href="/" className="rounded-full border border-border px-4 py-2 text-xs font-bold hover:bg-secondary" data-testid="link-player-view">Player view</Link>
+              <Link href="/" className="rounded-full border border-border px-4 py-2 text-xs font-bold hover:bg-secondary" data-testid="link-player-view">{t(language, 'playerView')}</Link>
             ) : (
-              <Link href="/admin" className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-xs font-bold hover:bg-secondary" data-testid="link-admin-view"><LockKeyhole size={13} /> Admin</Link>
+              <Link href="/admin" className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-xs font-bold hover:bg-secondary" data-testid="link-admin-view"><LockKeyhole size={13} /> {t(language, 'admin')}</Link>
             )}
+            <div className="flex rounded-full border border-border p-0.5" aria-label="Language">
+              {(['en', 'am'] as AppLanguage[]).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={saveLanguage.isPending}
+                  aria-pressed={language === option}
+                  onClick={() => updateLanguage(option)}
+                  className={`rounded-full px-2.5 py-1.5 text-[10px] font-extrabold ${language === option ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  {option === 'en' ? 'EN' : 'አማ'}
+                </button>
+              ))}
+            </div>
             <div className="hidden h-9 items-center gap-2 border-l border-border pl-4 sm:flex">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/70 text-xs font-extrabold text-primary">{(telegramUser?.first_name || 'T').slice(0, 1).toUpperCase()}</span>
-              <span className="max-w-28 truncate text-xs font-semibold" data-testid="text-telegram-user">{telegramUser?.first_name || 'Telegram player'}</span>
+              <span className="max-w-28 truncate text-xs font-semibold" data-testid="text-telegram-user">{telegramUser?.first_name || t(language, 'telegramPlayer')}</span>
             </div>
           </div>
         </div>
@@ -224,6 +268,9 @@ function AppFrame() {
             errorMessage={errorText}
             userName={telegramUser?.first_name || state?.player.firstName || 'Player'}
             health={health.data?.status}
+            language={language}
+            cancelHold={cancelHold}
+            cancelPending={cancel.isPending}
           />
         )}
         {isAdminPath && errorText && <div role="alert" className="mx-auto mt-4 max-w-4xl rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{errorText}</div>}
@@ -282,6 +329,9 @@ type PlayerDashboardProps = {
   errorMessage: string;
   userName: string;
   health?: string;
+  language: AppLanguage;
+  cancelHold: (id: number) => void;
+  cancelPending: boolean;
 };
 
 function PlayerDashboard(props: PlayerDashboardProps) {
@@ -289,14 +339,14 @@ function PlayerDashboard(props: PlayerDashboardProps) {
     state, loading, error, mode, setMode, selected, setSelected, unavailable,
     reserveChoice, reservePending, activeReservations, referenceFor, setReferenceFor,
     reference, setReference, submitReference, paymentPending, notice, now, onRetry,
-    errorMessage, userName,
+    errorMessage, userName, language, cancelHold, cancelPending,
   } = props;
   const blocked = mode === 'number' ? unavailable?.number ?? [] : unavailable?.group ?? [];
   const isUnavailable = (choice: number) => blocked.includes(choice);
   const choices = mode === 'number' ? Array.from({ length: 100 }, (_, i) => i + 1) : Array.from({ length: 10 }, (_, i) => i * 10 + 1);
 
   if (loading && !state) return <PlayerSkeleton />;
-  if (error && !state) return <ErrorPanel title="We couldn’t reach the draw room" detail={error.message} onRetry={onRetry} />;
+  if (error && !state) return <ErrorPanel title={language === 'am' ? 'የሎተሪውን ሁኔታ ማግኘት አልተቻለም' : 'We couldn’t reach the draw room'} detail={error.message} onRetry={onRetry} />;
 
   const openDraw = state?.draws.find((d) => d.game === mode && d.status === 'open');
   const drawNumber = state?.draws.find((d) => d.game === 'number');
@@ -306,16 +356,16 @@ function PlayerDashboard(props: PlayerDashboardProps) {
     <div className="rise-in">
       <div className="mb-8 grid gap-7 md:grid-cols-[1fr_265px] md:items-end">
         <div>
-          <div className="mono-face mb-3 flex items-center gap-2 text-[10px] uppercase tracking-[.2em] text-muted-foreground"><span className="h-px w-7 bg-accent" /> The daily draw, made simple</div>
-          <h1 className="display-face max-w-2xl text-[2.75rem] leading-[1.04] tracking-[-.045em] sm:text-6xl">A little luck.<br /><span className="italic text-primary">A real chance.</span></h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-muted-foreground">Good to see you, {userName}. Choose a number or a ten-number range, pay using the instructions below, and hold onto your transaction reference.</p>
+          <div className="mono-face mb-3 flex items-center gap-2 text-[10px] uppercase tracking-[.2em] text-muted-foreground"><span className="h-px w-7 bg-accent" /> {t(language, 'eyebrow')}</div>
+          <h1 className="display-face max-w-2xl whitespace-pre-line text-[2.75rem] leading-[1.04] tracking-[-.045em] sm:text-6xl">{t(language, 'headline')}</h1>
+          <p className="mt-4 max-w-xl text-sm leading-6 text-muted-foreground">{t(language, 'greeting', { name: userName })}</p>
         </div>
         <div className="relative overflow-hidden rounded-3xl bg-primary px-5 py-5 text-primary-foreground shadow-sm">
           <div className="absolute -right-4 -top-8 h-32 w-32 rounded-full border border-white/10" />
           <div className="absolute -right-1 -top-1 h-20 w-20 rounded-full border border-white/10" />
-          <div className="relative mono-face text-[9px] uppercase tracking-[.2em] text-white/65">One ticket</div>
+          <div className="relative mono-face text-[9px] uppercase tracking-[.2em] text-white/65">{t(language, 'ticket')}</div>
           <div className="relative mt-1 flex items-baseline gap-2"><span className="display-face text-4xl">{state ? money(state.ticketPriceBirr) : '—'}</span><span className="mono-face text-xs">ETB</span></div>
-          <div className="relative mt-2 text-[11px] text-white/65">Price set by the draw room</div>
+          <div className="relative mt-2 text-[11px] text-white/65">{t(language, 'priceSet')}</div>
         </div>
       </div>
 
@@ -325,15 +375,15 @@ function PlayerDashboard(props: PlayerDashboardProps) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,.8fr)]">
         <section className="overflow-hidden rounded-[1.7rem] border border-border bg-card shadow-[0_8px_32px_rgba(30,53,47,.035)]">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-7">
-            <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">Choose your play</div><h2 className="mt-1 text-lg font-extrabold tracking-[-.03em]">Pick a number</h2></div>
-            <div className="flex rounded-full bg-secondary p-1" role="tablist" aria-label="Game type">
-              {(['number', 'group'] as Game[]).map((game) => <button key={game} role="tab" aria-selected={mode === game} onClick={() => setMode(game)} data-testid={`tab-game-${game}`} className={`rounded-full px-4 py-2 text-[11px] font-bold transition-colors ${mode === game ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{game === 'number' ? 'Single number' : '10-number group'}</button>)}
+            <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">{t(language, 'choosePlay')}</div><h2 className="mt-1 text-lg font-extrabold tracking-[-.03em]">{t(language, 'pickNumber')}</h2></div>
+            <div className="flex rounded-full bg-secondary p-1" role="tablist" aria-label={t(language, 'gameType')}>
+              {(['number', 'group'] as Game[]).map((game) => <button key={game} role="tab" aria-selected={mode === game} onClick={() => setMode(game)} data-testid={`tab-game-${game}`} className={`rounded-full px-4 py-2 text-[11px] font-bold transition-colors ${mode === game ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{game === 'number' ? t(language, 'singleNumber') : t(language, 'group10')}</button>)}
             </div>
           </div>
           <div className="px-5 pb-5 pt-4 sm:px-7">
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs text-muted-foreground">{mode === 'number' ? 'Choose one number from 1 to 100.' : 'Each group contains ten consecutive numbers.'}</p>
-              <span className="mono-face hidden text-[9px] uppercase tracking-[.14em] text-muted-foreground sm:inline">{blocked.length} unavailable</span>
+              <p className="text-xs text-muted-foreground">{mode === 'number' ? t(language, 'chooseNumberHelp') : t(language, 'chooseGroupHelp')}</p>
+              <span className="mono-face hidden text-[9px] uppercase tracking-[.14em] text-muted-foreground sm:inline">{blocked.length} {t(language, 'unavailable')}</span>
             </div>
             {mode === 'number' ? (
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
@@ -341,74 +391,75 @@ function PlayerDashboard(props: PlayerDashboardProps) {
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {choices.map((start) => <button key={start} disabled={isUnavailable(start)} onClick={() => setSelected(start)} data-testid={`choice-group-${start}`} aria-pressed={selected === start} className={`flex min-h-[74px] flex-col items-start justify-center rounded-xl border px-3 transition-all ${selected === start ? 'border-primary bg-primary text-primary-foreground' : isUnavailable(start) ? 'cursor-not-allowed border-border/50 bg-secondary/60 text-muted-foreground/45' : 'border-border bg-background hover:border-primary/60 hover:bg-accent/20'}`}><span className="mono-face text-[9px] uppercase tracking-[.15em] opacity-60">Group {String((start - 1) / 10 + 1).padStart(2, '0')}</span><span className="mt-1 text-base font-extrabold">{start}–{start + 9}</span></button>)}
+                {choices.map((start) => <button key={start} disabled={isUnavailable(start)} onClick={() => setSelected(start)} data-testid={`choice-group-${start}`} aria-pressed={selected === start} className={`flex min-h-[74px] flex-col items-start justify-center rounded-xl border px-3 transition-all ${selected === start ? 'border-primary bg-primary text-primary-foreground' : isUnavailable(start) ? 'cursor-not-allowed border-border/50 bg-secondary/60 text-muted-foreground/45' : 'border-border bg-background hover:border-primary/60 hover:bg-accent/20'}`}><span className="mono-face text-[9px] uppercase tracking-[.15em] opacity-60">{t(language, 'group10')} {String((start - 1) / 10 + 1).padStart(2, '0')}</span><span className="mt-1 text-base font-extrabold">{start}–{start + 9}</span></button>)}
               </div>
             )}
             <div className="mt-5 flex flex-col justify-between gap-4 border-t border-border pt-4 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground"><Clock3 size={14} /><span>15-minute reservation hold after selection</span></div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground"><Clock3 size={14} /><span>{t(language, 'holdTime')}</span></div>
               <button onClick={reserveChoice} disabled={selected === null || reservePending || !openDraw} data-testid="button-reserve-choice" className="inline-flex items-center justify-center gap-2 rounded-full bg-accent px-6 py-3 text-xs font-extrabold text-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50">
                 {reservePending ? <LoaderCircle className="animate-spin" size={15} /> : <Ticket size={15} />}
-                {reservePending ? 'Holding…' : selected === null ? 'Select a choice' : `Reserve ${mode === 'number' ? selected : `${selected}–${selected + 9}`}`}
+                {reservePending ? t(language, 'holding') : selected === null ? t(language, 'selectChoice') : `${t(language, 'reserve')} ${mode === 'number' ? selected : `${selected}–${selected + 9}`}`}
                 {!reservePending && selected !== null && <ArrowRight size={15} />}
               </button>
             </div>
-            {!openDraw && state && <p className="mt-3 text-right text-[11px] text-muted-foreground">This draw is not currently open for reservations.</p>}
+            {!openDraw && state && <p className="mt-3 text-right text-[11px] text-muted-foreground">{t(language, 'drawClosed')}</p>}
           </div>
         </section>
 
         <aside className="space-y-5">
           <section className="rounded-[1.7rem] border border-border bg-card p-5 shadow-[0_8px_32px_rgba(30,53,47,.035)] sm:p-6">
             <div className="flex items-center justify-between">
-              <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">The latest draw</div><h2 className="mt-1 text-lg font-extrabold tracking-[-.03em]">Draw status</h2></div>
+              <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">{t(language, 'latestDraw')}</div><h2 className="mt-1 text-lg font-extrabold tracking-[-.03em]">{t(language, 'drawStatus')}</h2></div>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/25 text-primary"><Trophy size={17} /></span>
             </div>
             <div className="mt-5 space-y-3">
-              <DrawTile draw={drawNumber} label="Single number" />
-              <DrawTile draw={drawGroup} label="10-number group" />
+              <DrawTile draw={drawNumber} label={t(language, 'singleLabel')} language={language} />
+              <DrawTile draw={drawGroup} label={t(language, 'groupLabel')} language={language} />
             </div>
           </section>
-          <PaymentGuide instructions={state?.paymentInstructions} price={state?.ticketPriceBirr} />
+          <PaymentGuide instructions={state?.paymentInstructions} price={state?.ticketPriceBirr} language={language} />
         </aside>
       </div>
 
       <section className="mt-8">
         <div className="mb-4 flex items-end justify-between gap-4">
-          <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">Your activity</div><h2 className="mt-1 text-xl font-extrabold tracking-[-.03em]">Reservations & payment</h2></div>
-          <button onClick={onRetry} className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[11px] font-bold text-muted-foreground hover:bg-secondary hover:text-foreground" data-testid="button-refresh-reservations"><RefreshCw size={13} /> Refresh</button>
+          <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">{t(language, 'yourActivity')}</div><h2 className="mt-1 text-xl font-extrabold tracking-[-.03em]">{t(language, 'reservationsPayment')}</h2></div>
+          <button onClick={onRetry} className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[11px] font-bold text-muted-foreground hover:bg-secondary hover:text-foreground" data-testid="button-refresh-reservations"><RefreshCw size={13} /> {t(language, 'refresh')}</button>
         </div>
         {!activeReservations.length ? (
           <div className="flex flex-col items-center rounded-[1.7rem] border border-dashed border-border bg-card/55 px-5 py-10 text-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-primary"><Ticket size={20} /></span>
-            <h3 className="mt-4 font-bold">No active reservations yet</h3><p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">When you hold a choice, the payment steps and its 15-minute timer will appear here.</p>
+            <h3 className="mt-4 font-bold">{t(language, 'noReservations')}</h3><p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">{t(language, 'noReservationsHelp')}</p>
           </div>
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
             {activeReservations.map((item) => (
               <article key={item.id} className="rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid={`card-reservation-${item.id}`}>
                 <div className="flex items-start justify-between gap-3">
-                  <div><div className="mono-face text-[9px] uppercase tracking-[.17em] text-muted-foreground">Reservation #{item.id} · {gameNames[item.game]}</div><div className="mt-1 text-xl font-extrabold">{item.game === 'number' ? item.choice : `${item.choice}–${item.choice + 9}`}</div></div>
-                  <StatusPill status={item.status} />
+                   <div><div className="mono-face text-[9px] uppercase tracking-[.17em] text-muted-foreground">{t(language, 'reservation')} #{item.id} · {item.game === 'number' ? t(language, 'singleLabel') : t(language, 'groupLabel')}</div><div className="mt-1 text-xl font-extrabold">{item.game === 'number' ? item.choice : `${item.choice}–${item.choice + 9}`}</div></div>
+                   <StatusPill status={item.status} language={language} />
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground"><CalendarClock size={14} /> {item.status === 'held' ? 'Hold ends in' : item.status === 'pending' ? 'Awaiting payment review' : 'Confirmed for upcoming draw'}</div>
+                   <div className="flex items-center gap-2 text-xs text-muted-foreground"><CalendarClock size={14} /> {item.status === 'held' ? t(language, 'holdEnds') : item.status === 'pending' ? t(language, 'awaitingReview') : t(language, 'confirmed')}</div>
                   {item.status === 'held' && <span className="mono-face text-sm font-medium text-primary" data-testid={`text-countdown-${item.id}`}>{remainingTime(item.heldUntil)}</span>}
                 </div>
                 {item.status === 'held' && (
                   referenceFor === item.id ? (
                     <div className="mt-4 rounded-xl bg-secondary/65 p-3">
-                      <label htmlFor={`reference-${item.id}`} className="mb-2 block text-[11px] font-bold">Transaction reference</label>
+                       <label htmlFor={`reference-${item.id}`} className="mb-2 block text-[11px] font-bold">{t(language, 'transactionReference')}</label>
                       <div className="flex gap-2">
-                        <input id={`reference-${item.id}`} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} placeholder="Enter the bank / wallet reference" data-testid={`input-reference-${item.id}`} className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 py-2 text-xs outline-none focus:border-primary" />
-                        <button onClick={() => submitReference(item.id)} disabled={!reference.trim() || paymentPending || new Date(item.heldUntil).getTime() <= now} data-testid={`button-submit-reference-${item.id}`} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground disabled:opacity-50">{paymentPending ? 'Sending…' : 'Submit'}</button>
+                         <input id={`reference-${item.id}`} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} placeholder={t(language, 'referencePlaceholder')} data-testid={`input-reference-${item.id}`} className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 py-2 text-xs outline-none focus:border-primary" />
+                         <button onClick={() => submitReference(item.id)} disabled={!reference.trim() || paymentPending || new Date(item.heldUntil).getTime() <= now} data-testid={`button-submit-reference-${item.id}`} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground disabled:opacity-50">{paymentPending ? t(language, 'sending') : t(language, 'submit')}</button>
                       </div>
-                      <button onClick={() => setReferenceFor(null)} className="mt-2 text-[10px] font-semibold text-muted-foreground underline">Cancel</button>
+                       <button onClick={() => setReferenceFor(null)} className="mt-2 text-[10px] font-semibold text-muted-foreground underline">{t(language, 'closeForm')}</button>
                     </div>
                   ) : (
-                    <button onClick={() => setReferenceFor(item.id)} disabled={new Date(item.heldUntil).getTime() <= now} data-testid={`button-payment-${item.id}`} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/[.05] py-3 text-xs font-bold text-primary hover:bg-primary/[.09] disabled:opacity-50"><WalletCards size={15} /> Pay {state?.ticketPriceBirr ? money(state.ticketPriceBirr) : ''} Birr & submit reference <ArrowRight size={14} /></button>
+                     <button onClick={() => setReferenceFor(item.id)} disabled={new Date(item.heldUntil).getTime() <= now} data-testid={`button-payment-${item.id}`} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/[.05] py-3 text-xs font-bold text-primary hover:bg-primary/[.09] disabled:opacity-50"><WalletCards size={15} /> {t(language, 'payAndSubmit', { price: state?.ticketPriceBirr ? money(state.ticketPriceBirr) : '' })} <ArrowRight size={14} /></button>
                   )
                 )}
-                {item.transactionReference && <p className="mt-3 rounded-lg bg-secondary/70 px-3 py-2 text-[11px] text-muted-foreground">Reference received: <span className="mono-face font-medium text-foreground">{item.transactionReference}</span></p>}
-                {item.status === 'held' && new Date(item.heldUntil).getTime() <= now && <p className="mt-3 text-xs text-destructive">This reservation hold has expired. Refresh your activity for the latest status.</p>}
+                {item.status === 'held' && new Date(item.heldUntil).getTime() > now && <button onClick={() => cancelHold(item.id)} disabled={cancelPending} data-testid={`button-cancel-hold-${item.id}`} className="mt-3 w-full rounded-xl border border-destructive/30 px-4 py-2.5 text-xs font-bold text-destructive hover:bg-destructive/5 disabled:opacity-50">{cancelPending ? t(language, 'cancelling') : t(language, 'cancelHold')}</button>}
+                {item.transactionReference && <p className="mt-3 rounded-lg bg-secondary/70 px-3 py-2 text-[11px] text-muted-foreground">{t(language, 'referenceReceived')} <span className="mono-face font-medium text-foreground">{item.transactionReference}</span></p>}
+                {item.status === 'held' && new Date(item.heldUntil).getTime() <= now && <p className="mt-3 text-xs text-destructive">{t(language, 'holdExpired')}</p>}
               </article>
             ))}
           </div>
@@ -418,35 +469,45 @@ function PlayerDashboard(props: PlayerDashboardProps) {
   );
 }
 
-function DrawTile({ draw, label }: { draw?: Draw; label: string }) {
+function DrawTile({ draw, label, language }: { draw?: Draw; label: string; language: AppLanguage }) {
   return (
     <div className="flex items-center justify-between rounded-xl bg-secondary/65 px-4 py-3" data-testid={draw ? `draw-status-${draw.game}` : undefined}>
-      <div><div className="text-xs font-bold">{label}</div><div className="mt-1 text-[10px] text-muted-foreground">{draw?.status === 'announced' && draw.announcedAt ? new Date(draw.announcedAt).toLocaleString() : 'Results not yet announced'}</div></div>
-      {draw?.status === 'announced' ? <span className="mono-face flex h-9 min-w-9 items-center justify-center rounded-full bg-accent text-sm font-medium text-primary">{draw.winningNumber ?? '—'}</span> : <span className="rounded-full border border-border bg-card px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.1em] text-muted-foreground">{draw?.status === 'open' ? 'Open' : 'Pending'}</span>}
+      <div><div className="text-xs font-bold">{label}</div><div className="mt-1 text-[10px] text-muted-foreground">{draw?.status === 'announced' && draw.announcedAt ? new Date(draw.announcedAt).toLocaleString(language === 'am' ? 'am-ET' : 'en-ET') : t(language, 'resultsNotAnnounced')}</div></div>
+      {draw?.status === 'announced' ? <span className="mono-face flex h-9 min-w-9 items-center justify-center rounded-full bg-accent text-sm font-medium text-primary">{draw.winningNumber ?? '—'}</span> : <span className="rounded-full border border-border bg-card px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.1em] text-muted-foreground">{draw?.status === 'open' ? t(language, 'open') : t(language, 'pending')}</span>}
     </div>
   );
 }
 
-function PaymentGuide({ instructions, price }: { instructions?: string; price?: number }) {
+function PaymentGuide({ instructions, price, language }: { instructions?: string; price?: number; language: AppLanguage }) {
   return (
     <section className="rounded-[1.7rem] bg-[#e9e1d0] p-5 text-[#253e36] sm:p-6">
       <div className="flex items-start justify-between">
-        <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-[#61766d]">Before the countdown</div><h2 className="mt-1 text-lg font-extrabold tracking-[-.03em]">How to pay</h2></div>
+        <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-[#61766d]">{t(language, 'beforeCountdown')}</div><h2 className="mt-1 text-lg font-extrabold tracking-[-.03em]">{t(language, 'howToPay')}</h2></div>
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#d7c8a9]"><WalletCards size={17} /></span>
       </div>
       <div className="mt-4 rounded-xl border border-[#cfc4ac] bg-[#f2ecdf] p-4">
-        <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.13em]"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">1</span> Pay {price ? `${money(price)} Birr` : 'the ticket price'}</div>
-        <p className="whitespace-pre-line text-xs leading-5 text-[#526960]">{instructions || 'Payment instructions will be shown here when supplied by the draw room.'}</p>
+        <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.13em]"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">1</span> {price ? t(language, 'ticketPrice', { price: money(price) }) : t(language, 'ticketPriceFallback')}</div>
+        <p className="whitespace-pre-line text-xs leading-5 text-[#526960]">{instructions || t(language, 'instructionsFallback')}</p>
       </div>
-      <div className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-[#61766d]"><CircleAlert size={14} className="mt-0.5 shrink-0" /> Use the exact payment details provided above. Keep the transaction reference ready.</div>
-      <div className="mt-4 flex gap-3 border-t border-[#cfc4ac] pt-4 text-[10px] text-[#61766d]"><ShieldCheck size={15} className="shrink-0" /> Reference review is handled securely by an administrator.</div>
+      <div className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-[#61766d]"><CircleAlert size={14} className="mt-0.5 shrink-0" /> {t(language, 'sendReference')}</div>
+      <div className="mt-4 flex gap-3 border-t border-[#cfc4ac] pt-4 text-[10px] text-[#61766d]"><ShieldCheck size={15} className="shrink-0" /> {t(language, 'verifyPayment')}</div>
     </section>
   );
 }
 
-function StatusPill({ status }: { status: Reservation['status'] }) {
+function StatusPill({ status, language = 'en' }: { status: Reservation['status']; language?: AppLanguage }) {
   const style = status === 'held' ? 'bg-accent/30 text-primary' : status === 'pending' ? 'bg-[#dce8e2] text-[#315f4d]' : status === 'paid' || status === 'won' ? 'bg-emerald-100 text-emerald-800' : status === 'rejected' || status === 'expired' ? 'bg-red-100 text-red-800' : 'bg-secondary text-muted-foreground';
-  return <span className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[.12em] ${style}`}>{status}</span>;
+  const label = {
+    held: t(language, 'statusHeld'),
+    pending: t(language, 'statusPending'),
+    paid: t(language, 'statusPaid'),
+    rejected: t(language, 'statusRejected'),
+    expired: t(language, 'statusExpired'),
+    cancelled: t(language, 'statusCancelled'),
+    won: t(language, 'statusWon'),
+    lost: t(language, 'statusLost'),
+  }[status];
+  return <span className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[.12em] ${style}`}>{label}</span>;
 }
 
 function PlayerSkeleton() {

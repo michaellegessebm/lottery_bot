@@ -27,11 +27,14 @@ import type {
 import type {
   AdminState,
   AnnounceDrawInput,
+  CancelReservationInput,
   DrawResult,
   HealthStatus,
+  LanguagePreferenceInput,
   LotteryState,
   MiniAppSessionInput,
   PaymentReferenceInput,
+  Player,
   Reservation,
   ReserveChoiceInput,
   ReviewReservationInput
@@ -429,6 +432,183 @@ export const useSubmitPaymentReference = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSubmitPaymentReferenceMutationOptions(options), queryClient);
+    }
+
+export const getCancelLotteryReservationUrl = (reservationId: number,) => {
+
+
+
+
+  return `/api/lottery/reservations/${reservationId}/cancel`
+}
+
+/**
+ * @summary Cancel an unpaid reservation before it expires
+ */
+export const cancelLotteryReservation = async (reservationId: number,
+    cancelReservationInput: CancelReservationInput, options?: Parameters<typeof customFetch>[1]): Promise<Reservation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Reservation>(getCancelLotteryReservationUrl(reservationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cancelReservationInput)
+  }
+);}
+
+
+
+
+
+export const getCancelLotteryReservationMutationKey = () => ['cancelLotteryReservation'] as const;
+
+export const getCancelLotteryReservationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelLotteryReservation>>, TError,CancelLotteryReservationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelLotteryReservation>>, TError,CancelLotteryReservationMutationVariables, TContext> => {
+
+const mutationKey = getCancelLotteryReservationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelLotteryReservation>>, CancelLotteryReservationMutationVariables> = (props) => {
+          const {reservationId,data} = props ?? {};
+
+          return  cancelLotteryReservation(reservationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelLotteryReservationMutationResult = NonNullable<Awaited<ReturnType<typeof cancelLotteryReservation>>>
+    export type CancelLotteryReservationMutationBody = BodyType<CancelReservationInput>
+    export type CancelLotteryReservationMutationError = ErrorType<void>
+    export type CancelLotteryReservationMutationVariables = {reservationId: number;data: BodyType<CancelReservationInput>}
+
+    /**
+ * @summary Cancel an unpaid reservation before it expires
+ */
+export const useCancelLotteryReservation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelLotteryReservation>>, TError,CancelLotteryReservationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelLotteryReservation>>,
+        TError,
+        CancelLotteryReservationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelLotteryReservationMutationOptions(options), queryClient);
+    }
+
+export const getSetLotteryLanguageUrl = () => {
+
+
+
+
+  return `/api/lottery/language`
+}
+
+/**
+ * @summary Save the player's preferred language
+ */
+export const setLotteryLanguage = async (languagePreferenceInput: LanguagePreferenceInput, options?: Parameters<typeof customFetch>[1]): Promise<Player> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Player>(getSetLotteryLanguageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(languagePreferenceInput)
+  }
+);}
+
+
+
+
+
+export const getSetLotteryLanguageMutationKey = () => ['setLotteryLanguage'] as const;
+
+export const getSetLotteryLanguageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLotteryLanguage>>, TError,SetLotteryLanguageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setLotteryLanguage>>, TError,SetLotteryLanguageMutationVariables, TContext> => {
+
+const mutationKey = getSetLotteryLanguageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setLotteryLanguage>>, SetLotteryLanguageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setLotteryLanguage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetLotteryLanguageMutationResult = NonNullable<Awaited<ReturnType<typeof setLotteryLanguage>>>
+    export type SetLotteryLanguageMutationBody = BodyType<LanguagePreferenceInput>
+    export type SetLotteryLanguageMutationError = ErrorType<void>
+    export type SetLotteryLanguageMutationVariables = {data: BodyType<LanguagePreferenceInput>}
+
+    /**
+ * @summary Save the player's preferred language
+ */
+export const useSetLotteryLanguage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLotteryLanguage>>, TError,SetLotteryLanguageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setLotteryLanguage>>,
+        TError,
+        SetLotteryLanguageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetLotteryLanguageMutationOptions(options), queryClient);
     }
 
 export const getGetAdminStateUrl = () => {

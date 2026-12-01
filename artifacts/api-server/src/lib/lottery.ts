@@ -15,6 +15,8 @@ import {
   lotteryReservations,
   telegramBotState,
 } from "@workspace/db";
+import { botText, type Language } from "./bot-copy";
+import { sendTelegramMessage } from "./telegram-api";
 
 export type LotteryGame = "number" | "group";
 
@@ -23,6 +25,8 @@ export type TelegramPlayer = {
   firstName: string;
   username: string | null;
 };
+
+export type { Language } from "./bot-copy";
 
 const ACTIVE_STATUSES = ["held", "pending", "paid"] as const;
 const GAME_TYPES: LotteryGame[] = ["number", "group"];
@@ -114,7 +118,7 @@ export async function upsertTelegramPlayer(
 }
 
 export async function expireOverdueHolds(): Promise<void> {
-  await db
+  const expired = await db
     .update(lotteryReservations)
     .set({ status: "expired" })
     .where(
@@ -122,7 +126,57 @@ export async function expireOverdueHolds(): Promise<void> {
         eq(lotteryReservations.status, "held"),
         lt(lotteryReservations.heldUntil, new Date()),
       ),
-    );
+    )
+    .returning({
+      playerId: lotteryReservations.playerId,
+      game: lotteryReservations.game,
+      choice: lotteryReservations.choice,
+    });
+  if (expired.length === 0) return;
+
+  const playerIds = [...new Set(expired.map((reservation) => reservation.playerId))];
+  const players = await db
+    .select({
+      id: lotteryPlayers.id,
+      telegramId: lotteryPlayers.telegramId,
+      language: lotteryPlayers.language,
+    })
+    .from(lotteryPlayers)
+    .where(inArray(lotteryPlayers.id, playerIds));
+  const playerById = new Map(players.map((player) => [player.id, player]));
+  await Promise.allSettled(
+    expired.map((reservation) => {
+      const player = playerById.get(reservation.playerId);
+      if (!player) return Promise.resolve();
+      const language = player.language === "am" ? "am" : "en";
+      const gameName =
+        language === "am"
+          ? reservation.game === "number"
+            ? "የቁጥር ጨዋታ"
+            : "የቡድን ጨዋታ"
+          : reservation.game;
+      return sendTelegramMessage(
+        player.telegramId,
+        botText(language, "expired", {
+          game: gameName,
+          choice: displayChoice(
+            reservation.game as LotteryGame,
+            reservation.choice,
+          ),
+        }),
+        {
+          inline_keyboard: [
+            [
+              {
+                text: botText(language, "mainMenu"),
+                callback_data: "menu",
+              },
+            ],
+          ],
+        },
+      );
+    }),
+  );
 }
 
 async function openDrawFor(game: LotteryGame) {
@@ -183,6 +237,7 @@ function reservationView(
       | "paid"
       | "rejected"
       | "expired"
+      | "cancelled"
       | "won"
       | "lost",
     heldUntil: reservation.heldUntil.toISOString(),
@@ -237,6 +292,7 @@ export async function getLotteryState(player: TelegramPlayer) {
       telegramId: savedPlayer.telegramId,
       firstName: savedPlayer.firstName,
       username: savedPlayer.username,
+      language: savedPlayer.language === "am" ? "am" : "en",
     },
     ...settings,
     draws: draws.map((draw) => ({
@@ -340,6 +396,97 @@ export async function reserveChoice(
     }
     throw error;
   }
+}
+
+export async function cancelReservation(
+  player: TelegramPlayer,
+  reservationId: number,
+) {
+  const savedPlayer = await upsertTelegramPlayer(player);
+  const [initial] = await db
+    .select({ drawId: lotteryReservations.drawId })
+    .from(lotteryReservations)
+    .where(
+      and(
+        eq(lotteryReservations.id, reservationId),
+        eq(lotteryReservations.playerId, savedPlayer.id),
+      ),
+    )
+    .limit(1);
+  if (!initial) throw new LotteryError("Reservation not found.", 404);
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(42017, ${initial.drawId})`);
+    const [existing] = await tx
+      .select({
+        reservation: lotteryReservations,
+        game: lotteryDraws.game,
+        drawStatus: lotteryDraws.status,
+      })
+      .from(lotteryReservations)
+      .innerJoin(lotteryDraws, eq(lotteryReservations.drawId, lotteryDraws.id))
+      .where(
+        and(
+          eq(lotteryReservations.id, reservationId),
+          eq(lotteryReservations.playerId, savedPlayer.id),
+        ),
+      )
+      .limit(1);
+    if (!existing) throw new LotteryError("Reservation not found.", 404);
+    if (
+      existing.drawStatus !== "open" ||
+      existing.reservation.status !== "held" ||
+      existing.reservation.heldUntil <= new Date()
+    ) {
+      throw new LotteryError(
+        "This hold can only be cancelled before it expires and before a payment reference is submitted.",
+        400,
+      );
+    }
+    const [cancelled] = await tx
+      .update(lotteryReservations)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(lotteryReservations.id, reservationId),
+          eq(lotteryReservations.status, "held"),
+        ),
+      )
+      .returning();
+    if (!cancelled) throw new LotteryError("This hold is no longer active.", 409);
+    return reservationView(
+      cancelled,
+      existing.game as LotteryGame,
+      savedPlayer.firstName,
+    );
+  });
+}
+
+export async function setPlayerLanguage(
+  player: TelegramPlayer,
+  language: Language,
+) {
+  const savedPlayer = await upsertTelegramPlayer(player);
+  const [updated] = await db
+    .update(lotteryPlayers)
+    .set({ language })
+    .where(eq(lotteryPlayers.id, savedPlayer.id))
+    .returning();
+  return {
+    telegramId: updated.telegramId,
+    firstName: updated.firstName,
+    username: updated.username,
+    language,
+  };
+}
+
+export async function getPlayerLanguage(telegramId: string): Promise<Language> {
+  const [player] = await db
+    .select({ language: lotteryPlayers.language })
+    .from(lotteryPlayers)
+    .where(eq(lotteryPlayers.telegramId, telegramId))
+    .limit(1);
+  return player?.language === "am" ? "am" : "en";
 }
 
 export async function submitPaymentReference(

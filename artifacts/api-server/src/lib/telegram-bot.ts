@@ -1,21 +1,25 @@
 import { logger } from "./logger";
 import {
   announceResult,
+  cancelReservation,
   findCurrentHold,
   formatChoice,
   getAdminState,
   getLotteryState,
+  getPlayerLanguage,
   getPaymentSettings,
   loadTelegramUpdateOffset,
   listPendingReservations,
   reserveChoice,
   reviewPaymentByTelegram,
   submitPaymentReference,
+  setPlayerLanguage,
   saveTelegramUpdateId,
   upsertTelegramPlayer,
   type LotteryGame,
   type TelegramPlayer,
 } from "./lottery";
+import { botText, type Language } from "./bot-copy";
 import {
   answerTelegramCallback,
   getTelegramUpdates,
@@ -40,12 +44,13 @@ function playerFromTelegram(
   };
 }
 
-function mainKeyboard(): TelegramReplyMarkup {
+function mainKeyboard(language: Language, isAdmin = false): TelegramReplyMarkup {
   const rows: TelegramInlineButton[][] = [
     [
-      { text: "Choose a number", callback_data: "game:number" },
-      { text: "Choose a group", callback_data: "game:group" },
+      { text: botText(language, "chooseNumber"), callback_data: "game:number" },
+      { text: botText(language, "chooseGroup"), callback_data: "game:group" },
     ],
+    [{ text: botText(language, "language"), callback_data: "language" }],
   ];
   const deploymentDomain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
   const developmentDomain = process.env.REPLIT_DEV_DOMAIN?.trim();
@@ -57,16 +62,25 @@ function mainKeyboard(): TelegramReplyMarkup {
     try {
       const parsed = new URL(appUrl);
       if (parsed.protocol === "https:") {
-        rows.push([{ text: "Open Lottery Mini App", web_app: { url: appUrl } }]);
+        rows.push([
+          { text: botText(language, "openMiniApp"), web_app: { url: appUrl } },
+        ]);
       }
     } catch {
       logger.warn("LOTTERY_MINI_APP_URL is not a valid URL.");
     }
   }
+  if (isAdmin) {
+    rows.push([{ text: botText(language, "adminMenu"), callback_data: "admin:home" }]);
+  }
   return { inline_keyboard: rows };
 }
 
-function choiceKeyboard(game: LotteryGame, unavailable: number[]): TelegramReplyMarkup {
+function choiceKeyboard(
+  game: LotteryGame,
+  unavailable: number[],
+  language: Language,
+): TelegramReplyMarkup {
   const choices =
     game === "number"
       ? Array.from({ length: 100 }, (_, index) => index + 1)
@@ -85,7 +99,59 @@ function choiceKeyboard(game: LotteryGame, unavailable: number[]): TelegramReply
       })),
     );
   }
+  rows.push([{ text: botText(language, "backToMenu"), callback_data: "menu" }]);
   return { inline_keyboard: rows };
+}
+
+function languageKeyboard(): TelegramReplyMarkup {
+  return {
+    inline_keyboard: [
+      [
+        { text: "English", callback_data: "lang:en" },
+        { text: "አማርኛ", callback_data: "lang:am" },
+      ],
+      [{ text: "Main menu / ዋና ምናሌ", callback_data: "menu" }],
+    ],
+  };
+}
+
+function adminKeyboard(language: Language): TelegramReplyMarkup {
+  return {
+    inline_keyboard: [
+      [{ text: botText(language, "adminPending"), callback_data: "admin:pending" }],
+      [
+        {
+          text: botText(language, "adminDrawNumber"),
+          callback_data: "admin:draw:number",
+        },
+        {
+          text: botText(language, "adminDrawGroup"),
+          callback_data: "admin:draw:group",
+        },
+      ],
+      [{ text: botText(language, "backToMenu"), callback_data: "menu" }],
+    ],
+  };
+}
+
+function gameLabel(language: Language, game: LotteryGame): string {
+  if (language === "en") return game === "number" ? "number game" : "group game";
+  return game === "number" ? "የቁጥር ጨዋታ" : "የቡድን ጨዋታ";
+}
+
+function statusLabel(language: Language, status: string): string {
+  const statusKeys = {
+    held: "statusHeld",
+    pending: "statusPending",
+    paid: "statusPaid",
+    rejected: "statusRejected",
+    expired: "statusExpired",
+    cancelled: "statusCancelled",
+    won: "statusWon",
+    lost: "statusLost",
+  } as const;
+  const key = statusKeys[status as keyof typeof statusKeys];
+  return key ? botText(language, key) : status;
 }
 
 async function notifyParticipants(
@@ -97,23 +163,31 @@ async function notifyParticipants(
   const uniqueIds = [...new Set(telegramIds)];
   await Promise.allSettled(
     uniqueIds.map((telegramId) =>
-      sendTelegramMessage(
-        telegramId,
-        winningIds.includes(telegramId)
-          ? `The ${game} draw result is ${winningChoice}. Your choice matched. You won. The administrator will contact you about the prize.`
-          : `The ${game} draw result is ${winningChoice}. Your choice did not win this draw.`,
+      getPlayerLanguage(telegramId).then((language) =>
+        sendTelegramMessage(
+          telegramId,
+          botText(
+            language,
+            winningIds.includes(telegramId) ? "winnerNotice" : "nonWinnerNotice",
+            { game: gameLabel(language, game), number: winningChoice },
+          ),
+        ),
       ),
     ),
   );
 }
 
 async function sendStart(chatId: string, player: TelegramPlayer) {
-  await upsertTelegramPlayer(player);
+  const savedPlayer = await upsertTelegramPlayer(player);
   const settings = getPaymentSettings();
+  const language: Language = savedPlayer.language === "am" ? "am" : "en";
   await sendTelegramMessage(
     chatId,
-    `Welcome, ${player.firstName}. Choose one number from 1–100 or one group from 1–10 through 91–100. Each choice costs ${settings.ticketPriceBirr} Birr. A choice is held for 15 minutes while you pay. After sending your transaction reference, the administrator reviews it before the draw.`,
-    mainKeyboard(),
+    botText(language, "welcome", {
+      name: player.firstName,
+      price: settings.ticketPriceBirr,
+    }),
+    mainKeyboard(language, isTelegramAdmin(player.telegramId)),
   );
 }
 
@@ -123,6 +197,7 @@ async function sendGameChoices(
   game: LotteryGame,
 ) {
   const state = await getLotteryState(player);
+  const language: Language = state.player.language === "am" ? "am" : "en";
   const unavailable = state.unavailable[game];
   const choices =
     game === "number"
@@ -130,12 +205,12 @@ async function sendGameChoices(
       : 10 - unavailable.length;
   const title =
     game === "number"
-      ? "Choose one available number from 1 to 100."
-      : "Choose one available group. Groups are 1–10, 11–20, and so on through 91–100.";
+      ? botText(language, "numberPrompt")
+      : botText(language, "groupPrompt");
   await sendTelegramMessage(
     chatId,
-    `${title}\n${choices} choices available.`,
-    choiceKeyboard(game, unavailable),
+    `${title}\n${botText(language, "choicesAvailable", { count: choices })}`,
+    choiceKeyboard(game, unavailable, language),
   );
 }
 
@@ -144,9 +219,10 @@ async function handleAdminCommand(
   player: TelegramPlayer,
   command: string,
   args: string[],
+  language: Language,
 ) {
   if (!isTelegramAdmin(player.telegramId)) {
-    await sendTelegramMessage(chatId, "Administrator access is required.");
+    await sendTelegramMessage(chatId, botText(language, "adminRequired"));
     return;
   }
 
@@ -154,7 +230,12 @@ async function handleAdminCommand(
     const state = await getAdminState();
     await sendTelegramMessage(
       chatId,
-      `Admin panel\nPlayers: ${state.counts.players}\nActive choices: ${state.counts.activeReservations}\nPayments to review: ${state.counts.pendingReviews}\n\nCommands:\n/pending — list submitted references\n/approve ID — confirm a payment\n/reject ID — reject a reference and release the choice\n/draw number 42 — announce a winning number\n/draw group 42 — announce a winning number for group game\n/myid — show your Telegram ID`,
+      botText(language, "adminStats", {
+        players: state.counts.players,
+        active: state.counts.activeReservations,
+        pending: state.counts.pendingReviews,
+      }),
+      adminKeyboard(language),
     );
     return;
   }
@@ -162,34 +243,64 @@ async function handleAdminCommand(
   if (command === "/pending") {
     const pending = await listPendingReservations();
     if (pending.length === 0) {
-      await sendTelegramMessage(chatId, "There are no payment references waiting for review.");
+      await sendTelegramMessage(chatId, botText(language, "pendingNone"), adminKeyboard(language));
       return;
     }
-    const lines = pending.map(
-      (entry) =>
-        `#${entry.id} ${entry.playerName ?? "Player"} — ${entry.game} ${formatChoice(entry.game, entry.choice)} — reference: ${entry.transactionReference ?? "missing"}`,
-    );
-    await sendTelegramMessage(chatId, lines.join("\n"));
+    for (const entry of pending) {
+      await sendTelegramMessage(
+        chatId,
+        botText(language, "pendingEntry", {
+          id: entry.id,
+          name: entry.playerName ?? "Player",
+          game: gameLabel(language, entry.game),
+          choice: formatChoice(entry.game, entry.choice),
+          reference: entry.transactionReference ?? "missing",
+        }),
+        {
+          inline_keyboard: [
+            [
+              {
+                text: botText(language, "approve"),
+                callback_data: `admin:approve:${entry.id}`,
+              },
+              {
+                text: botText(language, "reject"),
+                callback_data: `admin:reject:${entry.id}`,
+              },
+            ],
+          ],
+        },
+      );
+    }
     return;
   }
 
   if (command === "/approve" || command === "/reject") {
     const reservationId = Number(args[0]);
     if (!Number.isInteger(reservationId) || reservationId < 1) {
-      await sendTelegramMessage(chatId, `Usage: ${command} RESERVATION_ID`);
+      await sendTelegramMessage(chatId, botText(language, "reviewUsage"));
       return;
     }
     const result = await reviewPaymentByTelegram(
       reservationId,
       command === "/approve",
     );
+    const playerLanguage = await getPlayerLanguage(result.telegramId);
     await sendTelegramMessage(
       result.telegramId,
       command === "/approve"
-        ? `Your payment reference was approved. Your ${result.game} choice ${formatChoice(result.game, result.reservation.choice)} is confirmed.`
-        : `Your payment reference was rejected. Your choice has been released. You can choose again with /start.`,
+        ? botText(playerLanguage, "paymentApproved", {
+            game: result.game,
+            choice: formatChoice(result.game, result.reservation.choice),
+          })
+        : botText(playerLanguage, "paymentRejected"),
+      mainKeyboard(playerLanguage),
     );
-    await sendTelegramMessage(chatId, `Reservation #${reservationId} reviewed.`);
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "reviewDone", { id: reservationId }),
+      adminKeyboard(language),
+    );
     return;
   }
 
@@ -202,10 +313,19 @@ async function handleAdminCommand(
       winningNumber < 1 ||
       winningNumber > 100
     ) {
-      await sendTelegramMessage(chatId, "Usage: /draw number 42 or /draw group 42");
+      await sendTelegramMessage(chatId, botText(language, "drawUsage"));
       return;
     }
-    const result = await announceResult(game, winningNumber);
+    let result;
+    try {
+      result = await announceResult(game, winningNumber);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Review all submitted")) {
+        await sendTelegramMessage(chatId, botText(language, "drawPending"), adminKeyboard(language));
+        return;
+      }
+      throw error;
+    }
     await notifyParticipants(
       result.participantTelegramIds,
       result.winnerTelegramIds,
@@ -214,16 +334,23 @@ async function handleAdminCommand(
     );
     const winners =
       result.winnerNames.length > 0
-        ? result.winnerNames.join(", ")
-        : "No confirmed players chose the winning option.";
+        ? botText(language, "winnerNames", {
+            names: result.winnerNames.join(", "),
+          })
+        : botText(language, "noWinners");
     await sendTelegramMessage(
       chatId,
-      `Result announced. Winning number: ${winningNumber}. Winning choice: ${result.displayChoice}. ${winners}`,
+      botText(language, "drawResult", {
+        number: winningNumber,
+        choice: result.displayChoice,
+        winners,
+      }),
+      adminKeyboard(language),
     );
     return;
   }
 
-  await sendTelegramMessage(chatId, "Unknown administrator command. Use /admin for help.");
+  await sendTelegramMessage(chatId, botText(language, "unknownAdmin"), adminKeyboard(language));
 }
 
 async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
@@ -231,13 +358,15 @@ async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
     if (update.from) {
       await sendTelegramMessage(
         String(update.chat.id),
-        "For privacy, please open a private chat with the lottery bot and continue there.",
+        "For privacy, please continue in a private chat with the lottery bot. ለደህንነት ከቦቱ ጋር በግል ውይይት ይቀጥሉ።",
       );
     }
     return;
   }
   const player = playerFromTelegram(update.from);
   const chatId = String(update.chat.id);
+  const savedPlayer = await upsertTelegramPlayer(player);
+  const language: Language = savedPlayer.language === "am" ? "am" : "en";
   const text = update.text?.trim() ?? "";
   const [rawCommand, ...args] = text.split(/\s+/);
   const command = rawCommand?.split("@")[0]?.toLowerCase() ?? "";
@@ -247,31 +376,87 @@ async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
     return;
   }
   if (command === "/myid") {
-    await sendTelegramMessage(chatId, `Your Telegram user ID is ${player.telegramId}.`);
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "usageMyId", { id: player.telegramId }),
+    );
+    return;
+  }
+  if (command === "/language") {
+    if (args[0] === "en" || args[0] === "am") {
+      const updated = await setPlayerLanguage(player, args[0]);
+      const updatedLanguage: Language = updated.language;
+      await sendTelegramMessage(
+        chatId,
+        botText(updatedLanguage, "languageSaved"),
+        mainKeyboard(updatedLanguage, isTelegramAdmin(player.telegramId)),
+      );
+    } else {
+      await sendTelegramMessage(
+        chatId,
+        botText(language, "chooseLanguage"),
+        languageKeyboard(),
+      );
+    }
     return;
   }
   if (command === "/status") {
     const state = await getLotteryState(player);
     const entries = state.reservations;
+    const stateLanguage: Language = state.player.language === "am" ? "am" : "en";
     await sendTelegramMessage(
       chatId,
       entries.length === 0
-        ? "You have no current reservations."
+        ? botText(stateLanguage, "statusNone")
         : entries
             .map(
               (entry) =>
-                `#${entry.id} ${entry.game} ${formatChoice(entry.game, entry.choice)} — ${entry.status}${entry.status === "held" ? ` until ${new Date(entry.heldUntil).toLocaleTimeString("en-ET", { timeZone: "Africa/Addis_Ababa" })}` : ""}`,
+                botText(stateLanguage, "statusEntry", {
+                  id: entry.id,
+                  game: gameLabel(stateLanguage, entry.game),
+                  choice: formatChoice(entry.game, entry.choice),
+                  status: statusLabel(stateLanguage, entry.status),
+                  timeSuffix:
+                    entry.status === "held"
+                      ? ` ${new Date(entry.heldUntil).toLocaleTimeString(stateLanguage === "am" ? "am-ET" : "en-ET", { timeZone: "Africa/Addis_Ababa" })}`
+                      : "",
+                }),
             )
             .join("\n"),
     );
     return;
   }
+  if (command === "/cancel") {
+    const hold = await findCurrentHold(player.telegramId);
+    if (!hold) {
+      const state = await getLotteryState(player);
+      const hasSubmittedReference = state.reservations.some((entry) =>
+        ["pending", "paid"].includes(entry.status),
+      );
+      await sendTelegramMessage(
+        chatId,
+        botText(language, hasSubmittedReference ? "cancelNoActive" : "noHold"),
+        mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+      );
+      return;
+    }
+    const cancelled = await cancelReservation(player, hold.id);
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "cancelled", {
+        game: gameLabel(language, cancelled.game),
+        choice: formatChoice(cancelled.game, cancelled.choice),
+      }),
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+    );
+    return;
+  }
   if (["/admin", "/pending", "/approve", "/reject", "/draw"].includes(command)) {
-    await handleAdminCommand(chatId, player, command, args);
+    await handleAdminCommand(chatId, player, command, args, language);
     return;
   }
   if (text.startsWith("/")) {
-    await sendTelegramMessage(chatId, "Use /start to choose a game or /status to check your reservation.");
+    await sendTelegramMessage(chatId, botText(language, "unknownCommand"), mainKeyboard(language, isTelegramAdmin(player.telegramId)));
     return;
   }
 
@@ -279,15 +464,113 @@ async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
   if (!hold) {
     await sendTelegramMessage(
       chatId,
-      "I couldn't find an active 15-minute hold for your account. Use /start to choose an available number or group.",
+      botText(language, "noHold"),
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
     );
     return;
   }
   const updated = await submitPaymentReference(player, hold.id, text);
   await sendTelegramMessage(
     chatId,
-    `Reference received for ${updated.game} ${formatChoice(updated.game, updated.choice)}. It is waiting for administrator review. Your choice remains reserved until the draw is announced.`,
+    botText(language, "referenceReceived", {
+      game: gameLabel(language, updated.game),
+      choice: formatChoice(updated.game, updated.choice),
+    }),
+    mainKeyboard(language, isTelegramAdmin(player.telegramId)),
   );
+}
+
+async function handleAdminCallback(
+  chatId: string,
+  player: TelegramPlayer,
+  language: Language,
+  action: string,
+  target?: string,
+) {
+  if (!isTelegramAdmin(player.telegramId)) {
+    await sendTelegramMessage(chatId, botText(language, "adminRequired"));
+    return;
+  }
+  if (action === "home") {
+    const state = await getAdminState();
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "adminStats", {
+        players: state.counts.players,
+        active: state.counts.activeReservations,
+        pending: state.counts.pendingReviews,
+      }),
+      adminKeyboard(language),
+    );
+    return;
+  }
+  if (action === "pending") {
+    const pending = await listPendingReservations();
+    if (pending.length === 0) {
+      await sendTelegramMessage(chatId, botText(language, "pendingNone"), adminKeyboard(language));
+      return;
+    }
+    for (const entry of pending) {
+      await sendTelegramMessage(
+        chatId,
+        botText(language, "pendingEntry", {
+          id: entry.id,
+          name: entry.playerName ?? "Player",
+          game: gameLabel(language, entry.game),
+          choice: formatChoice(entry.game, entry.choice),
+          reference: entry.transactionReference ?? "missing",
+        }),
+        {
+          inline_keyboard: [
+            [
+              { text: botText(language, "approve"), callback_data: `admin:approve:${entry.id}` },
+              { text: botText(language, "reject"), callback_data: `admin:reject:${entry.id}` },
+            ],
+          ],
+        },
+      );
+    }
+    await sendTelegramMessage(chatId, botText(language, "adminMenuTitle"), adminKeyboard(language));
+    return;
+  }
+  if (action === "draw:number" || action === "draw:group") {
+    const game = action.slice("draw:".length);
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "adminDrawPrompt", { game }),
+      adminKeyboard(language),
+    );
+    return;
+  }
+  if (
+    (action === "approve" || action === "reject") &&
+    target &&
+    /^\d+$/.test(target)
+  ) {
+    const reservationId = Number(target);
+    const result = await reviewPaymentByTelegram(
+      reservationId,
+      action === "approve",
+    );
+    const playerLanguage = await getPlayerLanguage(result.telegramId);
+    await sendTelegramMessage(
+      result.telegramId,
+      action === "approve"
+        ? botText(playerLanguage, "paymentApproved", {
+            game: gameLabel(playerLanguage, result.game),
+            choice: formatChoice(result.game, result.reservation.choice),
+          })
+        : botText(playerLanguage, "paymentRejected"),
+      mainKeyboard(playerLanguage),
+    );
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "reviewDone", { id: reservationId }),
+      adminKeyboard(language),
+    );
+    return;
+  }
+  await sendTelegramMessage(chatId, botText(language, "unknownAdmin"), adminKeyboard(language));
 }
 
 async function handleCallback(update: NonNullable<TelegramUpdate["callback_query"]>) {
@@ -302,8 +585,64 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
 
   const player = playerFromTelegram(update.from);
   const chatId = String(update.message.chat.id);
+  const language = await getPlayerLanguage(player.telegramId);
   const [action, gameValue, choiceValue] = (update.data ?? "").split(":");
   try {
+    if (action === "menu") {
+      await answerTelegramCallback(update.id);
+      await sendStart(chatId, player);
+      return;
+    }
+    if (action === "language") {
+      await answerTelegramCallback(update.id);
+      await sendTelegramMessage(
+        chatId,
+        botText(language, "chooseLanguage"),
+        languageKeyboard(),
+      );
+      return;
+    }
+    if (action === "lang" && (gameValue === "en" || gameValue === "am")) {
+      const updated = await setPlayerLanguage(player, gameValue);
+      await answerTelegramCallback(update.id);
+      await sendTelegramMessage(
+        chatId,
+        botText(updated.language, "languageSaved"),
+        mainKeyboard(updated.language, isTelegramAdmin(player.telegramId)),
+      );
+      return;
+    }
+    if (action === "cancel" && gameValue && /^\d+$/.test(gameValue)) {
+      const reservation = await cancelReservation(player, Number(gameValue));
+      await answerTelegramCallback(update.id, botText(language, "holdCancelledNotice"));
+      await sendTelegramMessage(
+        chatId,
+        botText(language, "cancelled", {
+          game: gameLabel(language, reservation.game),
+          choice: formatChoice(reservation.game, reservation.choice),
+        }),
+        mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+      );
+      return;
+    }
+    if (action === "admin" && gameValue) {
+      await answerTelegramCallback(update.id);
+      const adminAction = choiceValue
+        ? `${gameValue}:${choiceValue}`
+        : gameValue;
+      if (gameValue === "approve" || gameValue === "reject") {
+        await handleAdminCallback(
+          chatId,
+          player,
+          language,
+          gameValue,
+          choiceValue,
+        );
+      } else {
+        await handleAdminCallback(chatId, player, language, adminAction);
+      }
+      return;
+    }
     if (action === "game" && (gameValue === "number" || gameValue === "group")) {
       await answerTelegramCallback(update.id);
       await sendGameChoices(chatId, player, gameValue);
@@ -317,19 +656,45 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
       const choice = Number(choiceValue);
       const reservation = await reserveChoice(player, gameValue, choice);
       const settings = getPaymentSettings();
-      await answerTelegramCallback(update.id, "Choice held for 15 minutes.");
+      await answerTelegramCallback(update.id);
       await sendTelegramMessage(
         chatId,
-        `Your ${gameValue} choice ${formatChoice(gameValue, choice)} is held until ${new Date(reservation.heldUntil).toLocaleTimeString("en-ET", { timeZone: "Africa/Addis_Ababa" })} East Africa Time.\n\nDeposit ${settings.ticketPriceBirr} Birr using:\n${settings.paymentInstructions}\n\nThen reply to this message with your transaction reference. The administrator will review it. A reference alone does not confirm payment.`,
+        botText(language, "held", {
+          game: gameLabel(language, gameValue),
+          choice: formatChoice(gameValue, choice),
+          time: new Date(reservation.heldUntil).toLocaleTimeString(
+            language === "am" ? "am-ET" : "en-ET",
+            { timeZone: "Africa/Addis_Ababa" },
+          ),
+          price: settings.ticketPriceBirr,
+          instructions: settings.paymentInstructions,
+        }),
+        {
+          inline_keyboard: [
+            [
+              {
+                text: botText(language, "cancelHold"),
+                callback_data: `cancel:${reservation.id}`,
+              },
+            ],
+            [{ text: botText(language, "backToMenu"), callback_data: "menu" }],
+          ],
+        },
       );
       return;
     }
-    await answerTelegramCallback(update.id, "This action is no longer available.");
+    await answerTelegramCallback(update.id, botText(language, "callbackUnavailable"));
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unable to complete that action.";
+      action === "cancel"
+        ? botText(language, "cancelNotAllowed")
+        : botText(language, "actionFailed");
     await answerTelegramCallback(update.id, message.slice(0, 180));
-    await sendTelegramMessage(chatId, message);
+    await sendTelegramMessage(
+      chatId,
+      message,
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+    );
   }
 }
 
