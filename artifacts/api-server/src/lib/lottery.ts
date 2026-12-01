@@ -489,6 +489,33 @@ export async function getPlayerLanguage(telegramId: string): Promise<Language> {
   return player?.language === "am" ? "am" : "en";
 }
 
+export async function getWinnerReservationForPlayer(telegramId: string) {
+  const [winner] = await db
+    .select({
+      reservationId: lotteryReservations.id,
+      drawId: lotteryDraws.id,
+      game: lotteryDraws.game,
+      winningNumber: lotteryDraws.winningNumber,
+      choice: lotteryReservations.choice,
+      firstName: lotteryPlayers.firstName,
+      username: lotteryPlayers.username,
+    })
+    .from(lotteryReservations)
+    .innerJoin(lotteryPlayers, eq(lotteryReservations.playerId, lotteryPlayers.id))
+    .innerJoin(lotteryDraws, eq(lotteryReservations.drawId, lotteryDraws.id))
+    .where(
+      and(
+        eq(lotteryPlayers.telegramId, telegramId),
+        eq(lotteryReservations.status, "won"),
+        eq(lotteryDraws.status, "announced"),
+      ),
+    )
+    .orderBy(desc(lotteryDraws.announcedAt))
+    .limit(1);
+  if (!winner || winner.winningNumber === null) return null;
+  return { ...winner, game: winner.game as LotteryGame, winningNumber: winner.winningNumber };
+}
+
 export async function submitPaymentReference(
   player: TelegramPlayer,
   reservationId: number,
@@ -732,6 +759,7 @@ export async function announceResult(game: LotteryGame, winningNumber: number) {
         choice: lotteryReservations.choice,
         telegramId: lotteryPlayers.telegramId,
         firstName: lotteryPlayers.firstName,
+        username: lotteryPlayers.username,
       })
       .from(lotteryReservations)
       .innerJoin(lotteryPlayers, eq(lotteryReservations.playerId, lotteryPlayers.id))
@@ -779,7 +807,11 @@ export async function announceResult(game: LotteryGame, winningNumber: number) {
         announcedAt: announced.announcedAt?.toISOString() ?? null,
       },
       winningChoice,
-      winnerNames: winners.map((winner) => winner.firstName),
+      winnerNames: winners.map((winner) =>
+        winner.username
+          ? `${winner.firstName} (@${winner.username})`
+          : winner.firstName,
+      ),
       winnerTelegramIds: winners.map((winner) => winner.telegramId),
       participantTelegramIds: paid.map((participant) => participant.telegramId),
       displayChoice: displayChoice(game, winningChoice),

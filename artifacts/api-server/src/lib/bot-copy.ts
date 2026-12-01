@@ -5,7 +5,6 @@ const english = {
     "Welcome, {{name}}. Choose a number from 1–100 or a group from 1–10 through 91–100. Each choice costs {{price}} Birr. A choice is held for 15 minutes while you pay. After you send your transaction reference, an administrator reviews it before the draw.",
   chooseNumber: "Choose a number",
   chooseGroup: "Choose a group",
-  openMiniApp: "Open Lottery Mini App",
   adminMenu: "Admin panel",
   language: "Language / ቋንቋ",
   chooseLanguage: "Choose your language.",
@@ -63,12 +62,25 @@ const english = {
     "Review all submitted transaction references before announcing the result.",
   drawResult:
     "Result announced. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}",
+  drawAnnouncement:
+    "The {{game}} draw result is in. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}",
   noWinners: "No confirmed players chose the winning option.",
   winnerNames: "Winners: {{names}}.",
   winnerNotice:
-    "The {{game}} draw result is {{number}}. Your choice matched. You won. The administrator will contact you about the prize.",
+    "You are a winner. To request your withdrawal, share your own phone number using the button below. It will be sent privately to the lottery administrator.",
   nonWinnerNotice:
     "The {{game}} draw result is {{number}}. Your choice did not win this draw.",
+  sharePhone: "Share phone number to request withdrawal",
+  phoneNotOwn:
+    "Please use the button to share your own phone number. Contacts belonging to someone else are not accepted.",
+  winnerNotFound:
+    "I couldn't find a winning reservation for your account. Only confirmed winners can request a withdrawal here.",
+  withdrawalSubmitted:
+    "Your withdrawal request was sent to the lottery administrator. They will contact you.",
+  withdrawalSendFailed:
+    "Your request could not reach the administrator. Please try sharing your number again shortly.",
+  withdrawalAdminNotice:
+    "Withdrawal request from winner {{name}} ({{username}}). Game: {{game}}. Winning number: {{number}}. Choice: {{choice}}. Phone: {{phone}}",
   unknownAdmin: "Unknown administrator command. Use /admin for help.",
   unknownCommand: "Use /start to choose a game or /status to check your reservation.",
   privateChat: "For privacy, please continue in a private chat with the lottery bot.",
@@ -94,7 +106,6 @@ const amharic: Record<BotMessageKey, string> = {
     "እንኳን ደህና መጡ፣ {{name}}። ከ1–100 ውስጥ ቁጥር ወይም ከ1–10 እስከ 91–100 ያለ ቡድን ይምረጡ። እያንዳንዱ ምርጫ {{price}} ብር ነው። ክፍያውን ለመፈጸም ምርጫዎ ለ15 ደቂቃ ይያዛል። የግብይት ማጣቀሻ ቁጥር ከላኩ በኋላ አስተዳዳሪው ያረጋግጠዋል።",
   chooseNumber: "ቁጥር ይምረጡ",
   chooseGroup: "ቡድን ይምረጡ",
-  openMiniApp: "የሎተሪ መተግበሪያን ክፈት",
   adminMenu: "የአስተዳዳሪ ምናሌ",
   language: "Language / ቋንቋ",
   chooseLanguage: "የሚመርጡትን ቋንቋ ይምረጡ።",
@@ -152,12 +163,25 @@ const amharic: Record<BotMessageKey, string> = {
     "ውጤቱን ከማወጅዎ በፊት የተላኩ ሁሉንም የክፍያ ማጣቀሻዎች ያረጋግጡ።",
   drawResult:
     "ውጤቱ ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}",
+  drawAnnouncement:
+    "የ{{game}} ጨዋታ ውጤት ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}",
   noWinners: "ከተረጋገጡ ተጫዋቾች መካከል አሸናፊውን ምርጫ የያዘ የለም።",
   winnerNames: "አሸናፊዎች፦ {{names}}።",
   winnerNotice:
-    "የ{{game}} ውጤት {{number}} ነው። ምርጫዎ ትክክል ነው፤ አሸንፈዋል። አስተዳዳሪው ስለ ሽልማቱ ያነጋግርዎታል።",
+    "አሸንፈዋል። የወጪ ጥያቄ ለማቅረብ ከታች ያለውን ቁልፍ በመጠቀም የራስዎን ስልክ ቁጥር ያጋሩ። ቁጥሩ በግል ለሎተሪ አስተዳዳሪው ይላካል።",
   nonWinnerNotice:
     "የ{{game}} ውጤት {{number}} ነው። በዚህ ዙር ምርጫዎ አላሸነፈም።",
+  sharePhone: "የወጪ ጥያቄ ለማቅረብ ስልክ ቁጥር ያጋሩ",
+  phoneNotOwn:
+    "እባክዎ የራስዎን ስልክ ቁጥር ለማጋራት ቁልፉን ይጠቀሙ። የሌላ ሰው ኮንታክት አይቀበልም።",
+  winnerNotFound:
+    "ለመለያዎ የአሸናፊ ምርጫ አላገኘሁም። የወጪ ጥያቄ ማቅረብ የሚችሉት የተረጋገጡ አሸናፊዎች ብቻ ናቸው።",
+  withdrawalSubmitted:
+    "የወጪ ጥያቄዎ ለሎተሪ አስተዳዳሪው ተልኳል። እርስዎን ያነጋግርዎታል።",
+  withdrawalSendFailed:
+    "ጥያቄዎን ለአስተዳዳሪው መላክ አልተቻለም። እባክዎ ቁጥርዎን በኋላ እንደገና ያጋሩ።",
+  withdrawalAdminNotice:
+    "የወጪ ጥያቄ ከአሸናፊ {{name}} ({{username}})። ጨዋታ፦ {{game}}። አሸናፊ ቁጥር፦ {{number}}። ምርጫ፦ {{choice}}። ስልክ፦ {{phone}}",
   unknownAdmin: "ያልታወቀ የአስተዳዳሪ ትእዛዝ። እገዛ ለማግኘት /admin ይጠቀሙ።",
   unknownCommand: "ጨዋታ ለመምረጥ /start፣ የምርጫዎን ሁኔታ ለማየት /status ይጠቀሙ።",
   privateChat: "ለደህንነት ከሎተሪ ቦቱ ጋር በግል ውይይት ይቀጥሉ።",

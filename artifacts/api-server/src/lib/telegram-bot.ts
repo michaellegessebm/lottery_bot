@@ -7,6 +7,7 @@ import {
   getAdminState,
   getLotteryState,
   getPlayerLanguage,
+  getWinnerReservationForPlayer,
   getPaymentSettings,
   loadTelegramUpdateOffset,
   listPendingReservations,
@@ -20,6 +21,7 @@ import {
   type TelegramPlayer,
 } from "./lottery";
 import { botText, type Language } from "./bot-copy";
+import { notifyDrawParticipants } from "./telegram-notifications";
 import {
   answerTelegramCallback,
   getTelegramUpdates,
@@ -29,7 +31,7 @@ import {
   type TelegramReplyMarkup,
   type TelegramUpdate,
 } from "./telegram-api";
-import { isTelegramAdmin } from "./telegram-auth";
+import { getTelegramAdminIds, isTelegramAdmin } from "./telegram-auth";
 
 let botStarted = false;
 let nextOffset: number | undefined;
@@ -52,24 +54,6 @@ function mainKeyboard(language: Language, isAdmin = false): TelegramReplyMarkup 
     ],
     [{ text: botText(language, "language"), callback_data: "language" }],
   ];
-  const deploymentDomain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
-  const developmentDomain = process.env.REPLIT_DEV_DOMAIN?.trim();
-  const inferredUrl = deploymentDomain || developmentDomain;
-  const appUrl =
-    process.env.LOTTERY_MINI_APP_URL ??
-    (inferredUrl ? `https://${inferredUrl}` : undefined);
-  if (appUrl) {
-    try {
-      const parsed = new URL(appUrl);
-      if (parsed.protocol === "https:") {
-        rows.push([
-          { text: botText(language, "openMiniApp"), web_app: { url: appUrl } },
-        ]);
-      }
-    } catch {
-      logger.warn("LOTTERY_MINI_APP_URL is not a valid URL.");
-    }
-  }
   if (isAdmin) {
     rows.push([{ text: botText(language, "adminMenu"), callback_data: "admin:home" }]);
   }
@@ -155,29 +139,6 @@ function statusLabel(language: Language, status: string): string {
   } as const;
   const key = statusKeys[status as keyof typeof statusKeys];
   return key ? botText(language, key) : status;
-}
-
-async function notifyParticipants(
-  telegramIds: string[],
-  winningIds: string[],
-  game: LotteryGame,
-  winningChoice: number,
-) {
-  const uniqueIds = [...new Set(telegramIds)];
-  await Promise.allSettled(
-    uniqueIds.map((telegramId) =>
-      getPlayerLanguage(telegramId).then((language) =>
-        sendTelegramMessage(
-          telegramId,
-          botText(
-            language,
-            winningIds.includes(telegramId) ? "winnerNotice" : "nonWinnerNotice",
-            { game: gameLabel(language, game), number: winningChoice },
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 async function sendStart(chatId: string, player: TelegramPlayer) {
@@ -329,12 +290,16 @@ async function handleAdminCommand(
       }
       throw error;
     }
-    await notifyParticipants(
-      result.participantTelegramIds,
-      result.winnerTelegramIds,
-      game,
-      result.winningChoice,
+    const notificationFailures = await notifyDrawParticipants(
+      result,
+      winningNumber,
     );
+    if (notificationFailures > 0) {
+      logger.warn(
+        { notificationFailures },
+        "Some players could not be notified about the draw result.",
+      );
+    }
     const winners =
       result.winnerNames.length > 0
         ? botText(language, "winnerNames", {
@@ -356,6 +321,83 @@ async function handleAdminCommand(
   await sendTelegramMessage(chatId, botText(language, "unknownAdmin"), adminKeyboard(language));
 }
 
+function winnerContactKeyboard(language: Language): TelegramReplyMarkup {
+  return {
+    keyboard: [
+      [{ text: botText(language, "sharePhone"), request_contact: true }],
+    ],
+    resize_keyboard: true,
+    one_time_keyboard: true,
+    input_field_placeholder: botText(language, "sharePhone"),
+  };
+}
+
+async function handleWinnerContact(
+  chatId: string,
+  player: TelegramPlayer,
+  contact: NonNullable<
+    NonNullable<TelegramUpdate["message"]>["contact"]
+  >,
+  language: Language,
+) {
+  if (String(contact.user_id ?? "") !== player.telegramId) {
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "phoneNotOwn"),
+      winnerContactKeyboard(language),
+    );
+    return;
+  }
+  const winner = await getWinnerReservationForPlayer(player.telegramId);
+  if (!winner) {
+    await sendTelegramMessage(chatId, botText(language, "winnerNotFound"), {
+      remove_keyboard: true,
+    });
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "mainMenu"),
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+    );
+    return;
+  }
+
+  const admins = getTelegramAdminIds();
+  const deliveries = await Promise.allSettled(
+    admins.map(async (adminId) => {
+      const adminLanguage = await getPlayerLanguage(adminId);
+      return sendTelegramMessage(
+        adminId,
+        botText(adminLanguage, "withdrawalAdminNotice", {
+          name: winner.firstName,
+          username: winner.username ? `@${winner.username}` : "not set",
+          game: gameLabel(adminLanguage, winner.game),
+          number: winner.winningNumber,
+          choice: formatChoice(winner.game, winner.choice),
+          phone: contact.phone_number,
+        }),
+      );
+    }),
+  );
+  if (deliveries.every((delivery) => delivery.status === "rejected")) {
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "withdrawalSendFailed"),
+      winnerContactKeyboard(language),
+    );
+    return;
+  }
+  await sendTelegramMessage(
+    chatId,
+    botText(language, "withdrawalSubmitted"),
+    { remove_keyboard: true },
+  );
+  await sendTelegramMessage(
+    chatId,
+    botText(language, "mainMenu"),
+    mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+  );
+}
+
 async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
   if (!update.from || update.chat.id !== update.from.id) {
     if (update.from) {
@@ -370,6 +412,10 @@ async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
   const chatId = String(update.chat.id);
   const savedPlayer = await upsertTelegramPlayer(player);
   const language: Language = savedPlayer.language === "am" ? "am" : "en";
+  if (update.contact) {
+    await handleWinnerContact(chatId, player, update.contact, language);
+    return;
+  }
   const text = update.text?.trim() ?? "";
   const [rawCommand, ...args] = text.split(/\s+/);
   const command = rawCommand?.split("@")[0]?.toLowerCase() ?? "";

@@ -13,7 +13,6 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 - Required env: `DATABASE_URL` — Postgres connection string
 - Required secret: `TELEGRAM_BOT_TOKEN`
 - Lottery settings: `TELEGRAM_ADMIN_IDS`, `LOTTERY_TICKET_PRICE_BIRR`, `LOTTERY_PAYMENT_INSTRUCTIONS`
-- Optional Mini App link: `LOTTERY_MINI_APP_URL` (HTTPS URL configured for the bot in BotFather)
 
 ## Stack
 
@@ -38,6 +37,7 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 - Choices are held for 15 minutes. Players may cancel an unpaid hold before expiry, but cannot cancel after submitting a payment reference. Pending references block draw announcements until reviewed.
 - The bot and Mini App support English and Amharic, with each player's language saved to their Telegram account.
 - The bot notifies players when holds expire and provides menu navigation. Telegram admins can review payments and announce draws from the bot's admin menu.
+- Announced results are sent privately to every player with a paid entry in that draw, including the winner name(s). Winners can share their own Telegram contact to request withdrawal; the bot forwards the phone number only to configured admins and does not store it in the database.
 - Group results map winning numbers to 1–10, 11–20, and subsequent ten-number ranges through 91–100.
 
 ## Product
@@ -51,7 +51,6 @@ No standing preferences recorded.
 
 ## Gotchas
 
-- The Mini App button uses the configured URL or the Replit domain; BotFather must allow that HTTPS domain for the bot.
 - Long polling supports one running server process per bot token.
 
 ## Pointers

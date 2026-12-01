@@ -4,15 +4,42 @@ export type TelegramInlineButton = {
   web_app?: { url: string };
 };
 
-export type TelegramReplyMarkup = {
+export type TelegramInlineKeyboardMarkup = {
   inline_keyboard: TelegramInlineButton[][];
 };
+
+export type TelegramReplyKeyboardButton = {
+  text: string;
+  request_contact?: boolean;
+};
+
+export type TelegramReplyKeyboardMarkup = {
+  keyboard: TelegramReplyKeyboardButton[][];
+  resize_keyboard?: boolean;
+  one_time_keyboard?: boolean;
+  input_field_placeholder?: string;
+};
+
+export type TelegramRemoveKeyboardMarkup = {
+  remove_keyboard: true;
+};
+
+export type TelegramReplyMarkup =
+  | TelegramInlineKeyboardMarkup
+  | TelegramReplyKeyboardMarkup
+  | TelegramRemoveKeyboardMarkup;
 
 export type TelegramUpdate = {
   update_id: number;
   message?: {
     text?: string;
     chat: { id: number };
+    contact?: {
+      phone_number: string;
+      first_name: string;
+      last_name?: string;
+      user_id?: number;
+    };
     from?: {
       id: number;
       first_name: string;
@@ -55,12 +82,12 @@ export async function telegramRequest<T>(
 export async function sendTelegramMessage(
   chatId: string,
   text: string,
-  inlineKeyboard?: TelegramReplyMarkup,
+  replyMarkup?: TelegramReplyMarkup,
 ): Promise<void> {
   await telegramRequest("sendMessage", {
     chat_id: chatId,
     text,
-    ...(inlineKeyboard ? { reply_markup: inlineKeyboard } : {}),
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
 

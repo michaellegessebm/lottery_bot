@@ -80,10 +80,13 @@ export function verifyTelegramInitData(initData: string): TelegramPlayer {
   };
 }
 
-export function isTelegramAdmin(telegramId: string): boolean {
-  const allowedIds = (process.env.TELEGRAM_ADMIN_IDS ?? "")
+export function getTelegramAdminIds(): string[] {
+  return (process.env.TELEGRAM_ADMIN_IDS ?? "")
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
-  return allowedIds.includes(telegramId);
+}
+
+export function isTelegramAdmin(telegramId: string): boolean {
+  return getTelegramAdminIds().includes(telegramId);
 }

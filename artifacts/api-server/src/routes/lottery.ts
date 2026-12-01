@@ -35,6 +35,7 @@ import {
 import { sendTelegramMessage } from "../lib/telegram-api";
 import { isTelegramAdmin, TelegramAuthError, verifyTelegramInitData } from "../lib/telegram-auth";
 import { botText } from "../lib/bot-copy";
+import { notifyDrawParticipants } from "../lib/telegram-notifications";
 
 const router: IRouter = Router();
 
@@ -240,28 +241,10 @@ router.post("/admin/draws/announce", async (req, res): Promise<void> => {
       body.data.game as LotteryGame,
       body.data.winningNumber,
     );
-    const participants = [...new Set(result.participantTelegramIds)];
-    const winners = new Set(result.winnerTelegramIds);
-    const notifications = await Promise.allSettled(
-        participants.map(async (telegramId) => {
-          const language = await getPlayerLanguage(telegramId);
-          const game =
-            language === "am"
-              ? result.draw.game === "number"
-                ? "የቁጥር ጨዋታ"
-                : "የቡድን ጨዋታ"
-              : result.draw.game;
-          return sendTelegramMessage(
-            telegramId,
-            botText(
-              language,
-              winners.has(telegramId) ? "winnerNotice" : "nonWinnerNotice",
-              { game, number: body.data.winningNumber },
-            ),
-          );
-        }),
+    const failures = await notifyDrawParticipants(
+      result,
+      body.data.winningNumber,
     );
-    const failures = notifications.filter((entry) => entry.status === "rejected").length;
     if (failures > 0) {
       req.log.warn({ failures }, "Some players could not be notified about the draw result.");
     }
