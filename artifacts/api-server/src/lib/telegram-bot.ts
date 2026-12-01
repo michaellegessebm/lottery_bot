@@ -85,18 +85,21 @@ function choiceKeyboard(
     game === "number"
       ? Array.from({ length: 100 }, (_, index) => index + 1)
       : Array.from({ length: 10 }, (_, index) => index * 10 + 1);
-  const available = choices.filter((choice) => !unavailable.includes(choice));
   const columns = game === "number" ? 5 : 2;
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-  for (let index = 0; index < available.length; index += columns) {
+  for (let index = 0; index < choices.length; index += columns) {
     rows.push(
-      available.slice(index, index + columns).map((choice) => ({
-        text:
+      choices.slice(index, index + columns).map((choice) => {
+        const taken = unavailable.includes(choice);
+        const value =
           game === "number"
             ? String(choice)
-            : `${choice}-${Math.min(choice + 9, 100)}`,
-        callback_data: `pick:${game}:${choice}`,
-      })),
+            : `${choice}-${Math.min(choice + 9, 100)}`;
+        return {
+          text: `${taken ? "🔴" : "🟢"} ${value}`,
+          callback_data: `${taken ? "taken" : "pick"}:${game}:${choice}`,
+        };
+      }),
     );
   }
   rows.push([{ text: botText(language, "backToMenu"), callback_data: "menu" }]);
@@ -209,7 +212,7 @@ async function sendGameChoices(
       : botText(language, "groupPrompt");
   await sendTelegramMessage(
     chatId,
-    `${title}\n${botText(language, "choicesAvailable", { count: choices })}`,
+    `${title}\n${botText(language, "choicesAvailable", { count: choices })}\n${botText(language, "choiceLegend")}`,
     choiceKeyboard(game, unavailable, language),
   );
 }
@@ -649,6 +652,18 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
       return;
     }
     if (
+      action === "taken" &&
+      (gameValue === "number" || gameValue === "group") &&
+      choiceValue
+    ) {
+      await answerTelegramCallback(
+        update.id,
+        botText(language, "choiceTaken"),
+        true,
+      );
+      return;
+    }
+    if (
       action === "pick" &&
       (gameValue === "number" || gameValue === "group") &&
       choiceValue
@@ -685,6 +700,17 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
     }
     await answerTelegramCallback(update.id, botText(language, "callbackUnavailable"));
   } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "";
+    const isTakenChoice =
+      action === "pick" && /already held|just taken/i.test(errorMessage);
+    if (isTakenChoice) {
+      await answerTelegramCallback(
+        update.id,
+        botText(language, "choiceTaken"),
+        true,
+      );
+      return;
+    }
     const message =
       action === "cancel"
         ? botText(language, "cancelNotAllowed")

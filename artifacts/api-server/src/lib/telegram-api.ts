@@ -67,10 +67,12 @@ export async function sendTelegramMessage(
 export async function answerTelegramCallback(
   callbackQueryId: string,
   text?: string,
+  showAlert = false,
 ): Promise<void> {
   await telegramRequest("answerCallbackQuery", {
     callback_query_id: callbackQueryId,
     ...(text ? { text } : {}),
+    ...(showAlert ? { show_alert: true } : {}),
   });
 }
 

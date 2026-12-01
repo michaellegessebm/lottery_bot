@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useToast } from '@/hooks/use-toast';
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import { ArrowRight, BadgeCheck, CalendarClock, Check, ChevronDown, CircleAlert, CircleHelp, Clock3, ExternalLink, LoaderCircle, LockKeyhole, RefreshCw, ShieldCheck, Ticket, Trophy, WalletCards, X } from 'lucide-react';
 import {
@@ -51,6 +52,7 @@ function remainingTime(until: string) {
 
 function AppFrame() {
   const [location, navigate] = useLocation();
+  const { toast } = useToast();
   const session = window.Telegram?.WebApp?.initData?.trim() ?? '';
   const telegramUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
   const lottery = useGetLotteryState();
@@ -97,7 +99,9 @@ function AppFrame() {
     () => state?.reservations.filter((item) => ['held', 'pending', 'paid'].includes(item.status)) ?? [],
     [state?.reservations],
   );
-  const noticeError = reserve.error || cancel.error || payment.error || review.error || announce.error;
+  const takenChoiceError =
+    reserve.error instanceof Error && /already held|just taken/i.test(reserve.error.message);
+  const noticeError = (takenChoiceError ? null : reserve.error) || cancel.error || payment.error || review.error || announce.error;
   const errorText = noticeError instanceof Error ? noticeError.message : noticeError ? 'That action could not be completed. Please try again.' : '';
   const refreshPlayer = () => {
     if (session) lottery.mutate({ data: { initData: session } });
@@ -139,6 +143,16 @@ function AppFrame() {
         setReferenceFor(reservation.id);
         setReference('');
         refreshPlayer();
+      },
+      onError: (error) => {
+        if (error instanceof Error && /already held|just taken/i.test(error.message)) {
+          toast({
+            title: t(language, 'choiceTakenTitle'),
+            description: t(language, 'choiceTaken'),
+            variant: 'destructive',
+          });
+          refreshPlayer();
+        }
       },
     });
   }
@@ -341,9 +355,21 @@ function PlayerDashboard(props: PlayerDashboardProps) {
     reference, setReference, submitReference, paymentPending, notice, now, onRetry,
     errorMessage, userName, language, cancelHold, cancelPending,
   } = props;
+  const { toast } = useToast();
   const blocked = mode === 'number' ? unavailable?.number ?? [] : unavailable?.group ?? [];
   const isUnavailable = (choice: number) => blocked.includes(choice);
   const choices = mode === 'number' ? Array.from({ length: 100 }, (_, i) => i + 1) : Array.from({ length: 10 }, (_, i) => i * 10 + 1);
+  const choose = (choice: number) => {
+    if (isUnavailable(choice)) {
+      toast({
+        title: t(language, 'choiceTakenTitle'),
+        description: t(language, 'choiceTaken'),
+        variant: 'destructive',
+      });
+      return;
+    }
+    setSelected(choice);
+  };
 
   if (loading && !state) return <PlayerSkeleton />;
   if (error && !state) return <ErrorPanel title={language === 'am' ? 'የሎተሪውን ሁኔታ ማግኘት አልተቻለም' : 'We couldn’t reach the draw room'} detail={error.message} onRetry={onRetry} />;
@@ -385,13 +411,53 @@ function PlayerDashboard(props: PlayerDashboardProps) {
               <p className="text-xs text-muted-foreground">{mode === 'number' ? t(language, 'chooseNumberHelp') : t(language, 'chooseGroupHelp')}</p>
               <span className="mono-face hidden text-[9px] uppercase tracking-[.14em] text-muted-foreground sm:inline">{blocked.length} {t(language, 'unavailable')}</span>
             </div>
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-semibold" aria-label={t(language, 'choiceLegend')}>
+              <span className="inline-flex items-center gap-1.5 text-emerald-800"><Check size={12} /> {t(language, 'available')}</span>
+              <span className="inline-flex items-center gap-1.5 text-red-700"><X size={12} /> {t(language, 'taken')}</span>
+              <span className="text-muted-foreground">{t(language, 'choiceLegend')}</span>
+            </div>
             {mode === 'number' ? (
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
-                {choices.map((num) => <button key={num} disabled={isUnavailable(num)} onClick={() => setSelected(num)} data-testid={`choice-number-${num}`} aria-pressed={selected === num} className={`aspect-square rounded-xl border text-sm font-bold transition-all duration-150 ${selected === num ? 'border-primary bg-primary text-primary-foreground shadow-[0_5px_14px_rgba(28,65,56,.2)]' : isUnavailable(num) ? 'cursor-not-allowed border-border/50 bg-secondary/60 text-muted-foreground/45 line-through' : 'border-border bg-background hover:-translate-y-0.5 hover:border-primary/60 hover:bg-accent/20'}`}>{num}</button>)}
+                {choices.map((num) => {
+                  const taken = isUnavailable(num);
+                  return (
+                    <button
+                      key={num}
+                      onClick={() => choose(num)}
+                      data-testid={`choice-number-${num}`}
+                      aria-label={`${t(language, 'singleNumber')} ${num}, ${t(language, taken ? 'taken' : 'available')}`}
+                      aria-disabled={taken}
+                      aria-pressed={selected === num}
+                      className={`inline-flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border text-sm font-bold transition-all duration-150 ${selected === num ? 'border-primary bg-primary text-primary-foreground shadow-[0_5px_14px_rgba(28,65,56,.2)]' : taken ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:-translate-y-0.5 hover:bg-emerald-100'}`}
+                    >
+                      {taken ? <X size={11} strokeWidth={2.5} /> : <Check size={11} strokeWidth={2.5} />}
+                      <span>{num}</span>
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {choices.map((start) => <button key={start} disabled={isUnavailable(start)} onClick={() => setSelected(start)} data-testid={`choice-group-${start}`} aria-pressed={selected === start} className={`flex min-h-[74px] flex-col items-start justify-center rounded-xl border px-3 transition-all ${selected === start ? 'border-primary bg-primary text-primary-foreground' : isUnavailable(start) ? 'cursor-not-allowed border-border/50 bg-secondary/60 text-muted-foreground/45' : 'border-border bg-background hover:border-primary/60 hover:bg-accent/20'}`}><span className="mono-face text-[9px] uppercase tracking-[.15em] opacity-60">{t(language, 'group10')} {String((start - 1) / 10 + 1).padStart(2, '0')}</span><span className="mt-1 text-base font-extrabold">{start}–{start + 9}</span></button>)}
+                {choices.map((start) => {
+                  const taken = isUnavailable(start);
+                  return (
+                    <button
+                      key={start}
+                      onClick={() => choose(start)}
+                      data-testid={`choice-group-${start}`}
+                      aria-label={`${start}–${start + 9}, ${t(language, taken ? 'taken' : 'available')}`}
+                      aria-disabled={taken}
+                      aria-pressed={selected === start}
+                      className={`flex min-h-[74px] flex-col items-start justify-center rounded-xl border px-3 transition-all ${selected === start ? 'border-primary bg-primary text-primary-foreground' : taken ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100'}`}
+                    >
+                      <span className="mono-face flex items-center gap-1 text-[9px] uppercase tracking-[.15em] opacity-75">
+                        {taken ? <X size={11} /> : <Check size={11} />}
+                        {t(language, 'group10')} {String((start - 1) / 10 + 1).padStart(2, '0')}
+                      </span>
+                      <span className="mt-1 text-base font-extrabold">{start}–{start + 9}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
             <div className="mt-5 flex flex-col justify-between gap-4 border-t border-border pt-4 sm:flex-row sm:items-center">

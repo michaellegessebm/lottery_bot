@@ -16,6 +16,8 @@ const english = {
   groupPrompt:
     "Choose one available group. Groups are 1–10, 11–20, and so on through 91–100.",
   choicesAvailable: "{{count}} choices available.",
+  choiceLegend: "🟢 Available · 🔴 Taken",
+  choiceTaken: "This choice is taken. Please choose another.",
   held:
     "Your {{game}} choice {{choice}} is held until {{time}} East Africa Time.\n\nDeposit {{price}} Birr using:\n{{instructions}}\n\nThen reply with your transaction reference. The administrator will review it. A reference alone does not confirm payment.",
   cancelHold: "Cancel this hold",
@@ -103,6 +105,8 @@ const amharic: Record<BotMessageKey, string> = {
   groupPrompt:
     "ክፍት ቡድን ይምረጡ። ቡድኖቹ 1–10፣ 11–20 እና በዚሁ መልኩ እስከ 91–100 ናቸው።",
   choicesAvailable: "{{count}} ምርጫዎች ክፍት ናቸው።",
+  choiceLegend: "🟢 ክፍት · 🔴 ተይዟል",
+  choiceTaken: "ይህ ምርጫ ተይዟል። እባክዎ ሌላ ይምረጡ።",
   held:
     "የ{{game}} ምርጫዎ {{choice}} እስከ {{time}} የምስራቅ አፍሪካ ሰዓት ድረስ ተይዟል።\n\n{{price}} ብር በዚህ መረጃ ይክፈሉ፦\n{{instructions}}\n\nከዚያ የግብይት ማጣቀሻ ቁጥሩን ይላኩ። አስተዳዳሪው ያረጋግጠዋል። ማጣቀሻ ቁጥር ብቻውን ክፍያ መፈጸሙን አያረጋግጥም።",
   cancelHold: "ይህን ይዞታ ሰርዝ",
