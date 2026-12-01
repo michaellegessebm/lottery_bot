@@ -18,3 +18,10 @@ expertMode = true
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
+
+[userenv]
+
+[userenv.shared]
+LOTTERY_PAYMENT_INSTRUCTIONS = "telebirr 0913690687"
+LOTTERY_TICKET_PRICE_BIRR = "100"
+TELEGRAM_ADMIN_IDS = "271727579"

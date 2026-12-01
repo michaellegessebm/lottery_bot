@@ -10,6 +10,10 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: lottery
+    description: Player lottery operations
+  - name: admin
+    description: Administrator lottery operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,144 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /lottery/state:
+    post:
+      operationId: getLotteryState
+      tags: [lottery]
+      summary: Get the player's lottery state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MiniAppSessionInput"
+      responses:
+        "200":
+          description: Player state and available game choices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotteryState"
+        "401":
+          description: Invalid Telegram session
+  /lottery/reservations:
+    post:
+      operationId: reserveLotteryChoice
+      tags: [lottery]
+      summary: Reserve an available number or group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReserveChoiceInput"
+      responses:
+        "201":
+          description: Choice held for 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "409":
+          description: Choice is already held or the draw is closed
+  /lottery/reservations/{reservationId}/reference:
+    post:
+      operationId: submitPaymentReference
+      tags: [lottery]
+      summary: Submit a payment transaction reference
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentReferenceInput"
+      responses:
+        "200":
+          description: Reference saved for administrator review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "400":
+          description: Hold expired or reference is invalid
+        "404":
+          description: Reservation not found
+  /admin/state:
+    post:
+      operationId: getAdminState
+      tags: [admin]
+      summary: Get the administrator dashboard state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MiniAppSessionInput"
+      responses:
+        "200":
+          description: Current draws and reservations awaiting review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminState"
+        "403":
+          description: Administrator access required
+  /admin/reservations/{reservationId}/review:
+    post:
+      operationId: reviewReservation
+      tags: [admin]
+      summary: Approve or reject a submitted payment reference
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewReservationInput"
+      responses:
+        "200":
+          description: Reservation review result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "403":
+          description: Administrator access required
+        "404":
+          description: Reservation not found
+  /admin/draws/announce:
+    post:
+      operationId: announceLotteryResult
+      tags: [admin]
+      summary: Announce a winning number for a game
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnounceDrawInput"
+      responses:
+        "200":
+          description: Draw result announced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawResult"
+        "403":
+          description: Administrator access required
+        "409":
+          description: No open draw exists for this game
 components:
   schemas:
     HealthStatus:
@@ -33,4 +175,171 @@ components:
           type: string
       required:
         - status
+    MiniAppSessionInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+      required: [initData]
+    ReserveChoiceInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+        game:
+          type: string
+          enum: [number, group]
+        choice:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required: [initData, game, choice]
+    PaymentReferenceInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required: [initData, reference]
+    ReviewReservationInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+        approved:
+          type: boolean
+      required: [initData, approved]
+    AnnounceDrawInput:
+      type: object
+      properties:
+        initData:
+          type: string
+          minLength: 1
+        game:
+          type: string
+          enum: [number, group]
+        winningNumber:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required: [initData, game, winningNumber]
+    Player:
+      type: object
+      properties:
+        telegramId:
+          type: string
+        firstName:
+          type: string
+        username:
+          type: ["string", "null"]
+      required: [telegramId, firstName, username]
+    Draw:
+      type: object
+      properties:
+        id:
+          type: integer
+        game:
+          type: string
+          enum: [number, group]
+        status:
+          type: string
+          enum: [open, announced]
+        winningNumber:
+          type: ["integer", "null"]
+        announcedAt:
+          type: ["string", "null"]
+      required: [id, game, status, winningNumber, announcedAt]
+    Reservation:
+      type: object
+      properties:
+        id:
+          type: integer
+        game:
+          type: string
+          enum: [number, group]
+        choice:
+          type: integer
+        status:
+          type: string
+          enum: [held, pending, paid, rejected, expired, won, lost]
+        heldUntil:
+          type: string
+        transactionReference:
+          type: ["string", "null"]
+        playerName:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required: [id, game, choice, status, heldUntil, transactionReference, playerName, createdAt]
+    LotteryState:
+      type: object
+      properties:
+        player:
+          $ref: "#/components/schemas/Player"
+        ticketPriceBirr:
+          type: number
+        paymentInstructions:
+          type: string
+        draws:
+          type: array
+          items:
+            $ref: "#/components/schemas/Draw"
+        reservations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reservation"
+        unavailable:
+          type: object
+          properties:
+            number:
+              type: array
+              items:
+                type: integer
+            group:
+              type: array
+              items:
+                type: integer
+          required: [number, group]
+      required: [player, ticketPriceBirr, paymentInstructions, draws, reservations, unavailable]
+    AdminState:
+      type: object
+      properties:
+        draws:
+          type: array
+          items:
+            $ref: "#/components/schemas/Draw"
+        pendingReservations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reservation"
+        counts:
+          type: object
+          properties:
+            players:
+              type: integer
+            activeReservations:
+              type: integer
+            pendingReviews:
+              type: integer
+          required: [players, activeReservations, pendingReviews]
+      required: [draws, pendingReservations, counts]
+    DrawResult:
+      type: object
+      properties:
+        draw:
+          $ref: "#/components/schemas/Draw"
+        winningChoice:
+          type: integer
+        winnerNames:
+          type: array
+          items:
+            type: string
+      required: [draw, winningChoice, winnerNames]
 

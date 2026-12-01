@@ -1,5 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { ensureOpenDraws, expireOverdueHolds } from "./lib/lottery";
+import { startTelegramBot } from "./lib/telegram-bot";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +24,16 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  void ensureOpenDraws()
+    .then(() => {
+      startTelegramBot();
+      setInterval(() => {
+        void expireOverdueHolds().catch(() => {
+          logger.warn("Could not expire overdue lottery holds.");
+        });
+      }, 10_000);
+    })
+    .catch((startupError: unknown) => {
+      logger.error({ err: startupError }, "Lottery bot initialization failed.");
+    });
 });

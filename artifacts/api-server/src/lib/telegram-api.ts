@@ -1,0 +1,86 @@
+export type TelegramInlineButton = {
+  text: string;
+  callback_data?: string;
+  web_app?: { url: string };
+};
+
+export type TelegramReplyMarkup = {
+  inline_keyboard: TelegramInlineButton[][];
+};
+
+export type TelegramUpdate = {
+  update_id: number;
+  message?: {
+    text?: string;
+    chat: { id: number };
+    from?: {
+      id: number;
+      first_name: string;
+      username?: string;
+    };
+  };
+  callback_query?: {
+    id: string;
+    data?: string;
+    from: { id: number; first_name: string; username?: string };
+    message?: { chat: { id: number } };
+  };
+};
+
+type TelegramResponse<T> = {
+  ok: boolean;
+  result?: T;
+};
+
+export async function telegramRequest<T>(
+  method: string,
+  payload: Record<string, unknown>,
+): Promise<T> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
+
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(35_000),
+  });
+  const result = (await response.json()) as TelegramResponse<T>;
+  if (!response.ok || !result.ok || result.result === undefined) {
+    throw new Error(`Telegram API request ${method} failed.`);
+  }
+  return result.result;
+}
+
+export async function sendTelegramMessage(
+  chatId: string,
+  text: string,
+  inlineKeyboard?: TelegramReplyMarkup,
+): Promise<void> {
+  await telegramRequest("sendMessage", {
+    chat_id: chatId,
+    text,
+    ...(inlineKeyboard ? { reply_markup: inlineKeyboard } : {}),
+  });
+}
+
+export async function answerTelegramCallback(
+  callbackQueryId: string,
+  text?: string,
+): Promise<void> {
+  await telegramRequest("answerCallbackQuery", {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
+  });
+}
+
+export async function getTelegramUpdates(
+  offset: number | undefined,
+  timeout = 25,
+): Promise<TelegramUpdate[]> {
+  return telegramRequest("getUpdates", {
+    ...(offset !== undefined ? { offset } : {}),
+    timeout,
+    allowed_updates: ["message", "callback_query"],
+  });
+}

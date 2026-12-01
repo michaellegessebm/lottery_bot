@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Telegram Lottery"
+description = "A Telegram Mini App for players to register with their Telegram account, choose a lottery number or number group, submit a Birr payment reference, and track the draw."
+version = "1.0.0"
+id = "artifacts/lottery-mini-app"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25179
+
+[services.development]
+run = "pnpm --filter @workspace/lottery-mini-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/lottery-mini-app", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/lottery-mini-app/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25179"
+BASE_PATH = "/"

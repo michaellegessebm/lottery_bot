@@ -1,15 +1,19 @@
-# [Project name]
+# Telegram Lottery
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A Telegram lottery bot and Mini App where players reserve a number or number group, submit a Birr payment reference, and track the draw.
 
 ## Run & Operate
 
 - `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/lottery-mini-app run dev` — run the Telegram Mini App
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
+- Required secret: `TELEGRAM_BOT_TOKEN`
+- Lottery settings: `TELEGRAM_ADMIN_IDS`, `LOTTERY_TICKET_PRICE_BIRR`, `LOTTERY_PAYMENT_INSTRUCTIONS`
+- Optional Mini App link: `LOTTERY_MINI_APP_URL` (HTTPS URL configured for the bot in BotFather)
 
 ## Stack
 
@@ -22,23 +26,31 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- Telegram bot polling and game logic live in `artifacts/api-server/src/lib/`.
+- Lottery persistence schema lives in `lib/db/src/schema/lottery.ts`.
+- API contracts live in `lib/api-spec/openapi.yaml`; regenerate client and validation types after edits.
+- Telegram Mini App player and admin views live in `artifacts/lottery-mini-app/src/App.tsx`.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Mini App requests use Telegram's signed `initData`; the bot's private-chat flow uses the Telegram sender ID.
+- Payment references are manually reviewed by administrators; a submitted reference alone is not verified payment.
+- Choices are held for 15 minutes. Pending references block draw announcements until reviewed.
+- Group results map winning numbers to 1–10, 11–20, and subsequent ten-number ranges through 91–100.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Players can join from Telegram, choose a number or group, submit a payment reference, and check reservation status.
+- Administrators can review payment references and announce winning numbers through the bot or signed Mini App.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+No standing preferences recorded.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- The Mini App button uses the configured URL or the Replit domain; BotFather must allow that HTTPS domain for the bot.
+- Long polling supports one running server process per bot token.
 
 ## Pointers
 
