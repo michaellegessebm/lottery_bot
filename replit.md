@@ -39,6 +39,8 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 - The bot notifies players when holds expire and provides menu navigation. Telegram admins can review payments and announce draws from the bot's admin menu.
 - Announced results are sent privately to every player with a paid entry in that draw, including the winner name(s). Winners can share their own Telegram contact to request withdrawal; the bot forwards the phone number only to configured admins and does not store it in the database.
 - Group results map winning numbers to 1–10, 11–20, and subsequent ten-number ranges through 91–100.
+- Winner prizes are 7,000 Birr for the number game and 700 Birr for the group game.
+- The number game choice list is paginated so its Back to main menu button stays visible. Admins can tap a draw type and reply with the winning number, or use `/draw number 42` / `/draw group 42`.
 
 ## Product
 

@@ -1,5 +1,10 @@
 export type Language = "en" | "am";
 
+export const LOTTERY_PRIZES_BIRR = {
+  number: 7000,
+  group: 700,
+} as const;
+
 const english = {
   welcome:
     "Welcome, {{name}}. Choose a number from 1–100 or a group from 1–10 through 91–100. Each choice costs {{price}} Birr. A choice is held for 15 minutes while you pay. After you send your transaction reference, an administrator reviews it before the draw.",
@@ -17,8 +22,12 @@ const english = {
   choicesAvailable: "{{count}} choices available.",
   choiceLegend: "🟢 Available · 🔴 Taken",
   choiceTaken: "This choice is taken. Please choose another.",
+  pageNotice: "Page {{page}} of {{pages}}.",
+  previousPage: "Previous",
+  nextPage: "Next",
+  prizeDetails: "Winner prizes: number game 7,000 Birr; group game 700 Birr.",
   held:
-    "Your {{game}} choice {{choice}} is held until {{time}} East Africa Time.\n\nDeposit {{price}} Birr using:\n{{instructions}}\n\nThen reply with your transaction reference. The administrator will review it. A reference alone does not confirm payment.",
+    "Your {{game}} choice {{choice}} is held until {{time}} East Africa Time.\n\nDeposit {{price}} Birr using:\n{{instructions}}\n\n{{prizes}}\n\nThen reply with your transaction reference. The administrator will review it. A reference alone does not confirm payment.",
   cancelHold: "Cancel this hold",
   cancelNotAllowed:
     "This reservation can only be cancelled before the 15-minute hold expires and before you submit a payment reference.",
@@ -67,7 +76,7 @@ const english = {
   noWinners: "No confirmed players chose the winning option.",
   winnerNames: "Winners: {{names}}.",
   winnerNotice:
-    "You are a winner. To request your withdrawal, share your own phone number using the button below. It will be sent privately to the lottery administrator.",
+    "Congratulations—you won {{prize}} Birr. To request your withdrawal, share your own phone number using the button below. It will be sent privately to the lottery administrator.",
   nonWinnerNotice:
     "The {{game}} draw result is {{number}}. Your choice did not win this draw.",
   sharePhone: "Share phone number to request withdrawal",
@@ -80,7 +89,7 @@ const english = {
   withdrawalSendFailed:
     "Your request could not reach the administrator. Please try sharing your number again shortly.",
   withdrawalAdminNotice:
-    "Withdrawal request from winner {{name}} ({{username}}). Game: {{game}}. Winning number: {{number}}. Choice: {{choice}}. Phone: {{phone}}",
+    "Withdrawal request from winner {{name}} ({{username}}). Prize: {{prize}} Birr. Game: {{game}}. Winning number: {{number}}. Choice: {{choice}}. Phone: {{phone}}",
   unknownAdmin: "Unknown administrator command. Use /admin for help.",
   unknownCommand: "Use /start to choose a game or /status to check your reservation.",
   privateChat: "For privacy, please continue in a private chat with the lottery bot.",
@@ -93,7 +102,10 @@ const english = {
   adminDrawNumber: "Announce number result",
   adminDrawGroup: "Announce group result",
   adminDrawPrompt:
-    "Send /draw {{game}} followed by the winning number from 1 to 100.",
+    "Type the winning number (1–100) for the {{game}} draw. You can also use /draw {{gameCommand}} 42.",
+  adminDrawInvalid: "Enter a whole number from 1 to 100, or cancel this draw prompt.",
+  drawPromptCancelled: "Draw announcement cancelled.",
+  drawPromptExpired: "The draw prompt expired. Open the admin menu and choose the draw again.",
   adminMenuTitle: "Admin controls",
   usageMyId: "Your Telegram user ID is {{id}}.",
   referenceDuplicate: "That transaction reference has already been submitted.",
@@ -118,8 +130,12 @@ const amharic: Record<BotMessageKey, string> = {
   choicesAvailable: "{{count}} ምርጫዎች ክፍት ናቸው።",
   choiceLegend: "🟢 ክፍት · 🔴 ተይዟል",
   choiceTaken: "ይህ ምርጫ ተይዟል። እባክዎ ሌላ ይምረጡ።",
+  pageNotice: "ገጽ {{page}} ከ {{pages}}።",
+  previousPage: "ቀዳሚ",
+  nextPage: "ቀጣይ",
+  prizeDetails: "የአሸናፊ ሽልማት፦ የቁጥር ጨዋታ 7,000 ብር፤ የቡድን ጨዋታ 700 ብር።",
   held:
-    "የ{{game}} ምርጫዎ {{choice}} እስከ {{time}} የምስራቅ አፍሪካ ሰዓት ድረስ ተይዟል።\n\n{{price}} ብር በዚህ መረጃ ይክፈሉ፦\n{{instructions}}\n\nከዚያ የግብይት ማጣቀሻ ቁጥሩን ይላኩ። አስተዳዳሪው ያረጋግጠዋል። ማጣቀሻ ቁጥር ብቻውን ክፍያ መፈጸሙን አያረጋግጥም።",
+    "የ{{game}} ምርጫዎ {{choice}} እስከ {{time}} የምስራቅ አፍሪካ ሰዓት ድረስ ተይዟል።\n\n{{price}} ብር በዚህ መረጃ ይክፈሉ፦\n{{instructions}}\n\n{{prizes}}\n\nከዚያ የግብይት ማጣቀሻ ቁጥሩን ይላኩ። አስተዳዳሪው ያረጋግጠዋል። ማጣቀሻ ቁጥር ብቻውን ክፍያ መፈጸሙን አያረጋግጥም።",
   cancelHold: "ይህን ይዞታ ሰርዝ",
   cancelNotAllowed:
     "ይህ ይዞታ የ15 ደቂቃው ጊዜ ከማለቁ እና የክፍያ ማጣቀሻ ቁጥር ከመላኩ በፊት ብቻ ሊሰረዝ ይችላል።",
@@ -168,7 +184,7 @@ const amharic: Record<BotMessageKey, string> = {
   noWinners: "ከተረጋገጡ ተጫዋቾች መካከል አሸናፊውን ምርጫ የያዘ የለም።",
   winnerNames: "አሸናፊዎች፦ {{names}}።",
   winnerNotice:
-    "አሸንፈዋል። የወጪ ጥያቄ ለማቅረብ ከታች ያለውን ቁልፍ በመጠቀም የራስዎን ስልክ ቁጥር ያጋሩ። ቁጥሩ በግል ለሎተሪ አስተዳዳሪው ይላካል።",
+    "እንኳን ደስ አለዎት፤ {{prize}} ብር አሸንፈዋል። የወጪ ጥያቄ ለማቅረብ ከታች ያለውን ቁልፍ በመጠቀም የራስዎን ስልክ ቁጥር ያጋሩ። ቁጥሩ በግል ለሎተሪ አስተዳዳሪው ይላካል።",
   nonWinnerNotice:
     "የ{{game}} ውጤት {{number}} ነው። በዚህ ዙር ምርጫዎ አላሸነፈም።",
   sharePhone: "የወጪ ጥያቄ ለማቅረብ ስልክ ቁጥር ያጋሩ",
@@ -181,7 +197,7 @@ const amharic: Record<BotMessageKey, string> = {
   withdrawalSendFailed:
     "ጥያቄዎን ለአስተዳዳሪው መላክ አልተቻለም። እባክዎ ቁጥርዎን በኋላ እንደገና ያጋሩ።",
   withdrawalAdminNotice:
-    "የወጪ ጥያቄ ከአሸናፊ {{name}} ({{username}})። ጨዋታ፦ {{game}}። አሸናፊ ቁጥር፦ {{number}}። ምርጫ፦ {{choice}}። ስልክ፦ {{phone}}",
+    "የወጪ ጥያቄ ከአሸናፊ {{name}} ({{username}})። ሽልማት፦ {{prize}} ብር። ጨዋታ፦ {{game}}። አሸናፊ ቁጥር፦ {{number}}። ምርጫ፦ {{choice}}። ስልክ፦ {{phone}}",
   unknownAdmin: "ያልታወቀ የአስተዳዳሪ ትእዛዝ። እገዛ ለማግኘት /admin ይጠቀሙ።",
   unknownCommand: "ጨዋታ ለመምረጥ /start፣ የምርጫዎን ሁኔታ ለማየት /status ይጠቀሙ።",
   privateChat: "ለደህንነት ከሎተሪ ቦቱ ጋር በግል ውይይት ይቀጥሉ።",
@@ -194,7 +210,10 @@ const amharic: Record<BotMessageKey, string> = {
   adminDrawNumber: "የቁጥር ውጤት አውጅ",
   adminDrawGroup: "የቡድን ውጤት አውጅ",
   adminDrawPrompt:
-    "ከ1 እስከ 100 ያለውን አሸናፊ ቁጥር በመጨመር /draw {{game}} ይላኩ።",
+    "ለ{{game}} ዙር ከ1 እስከ 100 ያለውን አሸናፊ ቁጥር ይጻፉ። በትእዛዝ ለማወጅ /draw {{gameCommand}} 42 ይጠቀሙ።",
+  adminDrawInvalid: "ከ1 እስከ 100 ያለ ሙሉ ቁጥር ያስገቡ ወይም ይህን የውጤት ማወጃ ይሰርዙ።",
+  drawPromptCancelled: "የውጤት ማወጃው ተሰርዟል።",
+  drawPromptExpired: "የውጤት ማወጃ ጊዜው አልቋል። ከአስተዳዳሪ ምናሌው ጨዋታውን እንደገና ይምረጡ።",
   adminMenuTitle: "የአስተዳዳሪ ቁጥጥሮች",
   usageMyId: "የTelegram ተጠቃሚ መለያዎ {{id}} ነው።",
   referenceDuplicate: "ይህ የግብይት ማጣቀሻ አስቀድሞ ተልኳል።",

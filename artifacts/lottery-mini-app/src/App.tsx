@@ -555,6 +555,10 @@ function PaymentGuide({ instructions, price, language }: { instructions?: string
         <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.13em]"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">1</span> {price ? t(language, 'ticketPrice', { price: money(price) }) : t(language, 'ticketPriceFallback')}</div>
         <p className="whitespace-pre-line text-xs leading-5 text-[#526960]">{instructions || t(language, 'instructionsFallback')}</p>
       </div>
+      <div className="mt-3 rounded-xl border border-[#cfc4ac] bg-[#f2ecdf] px-4 py-3 text-[11px] font-semibold leading-5 text-[#253e36]">
+        <div>{t(language, 'numberPrize')}</div>
+        <div>{t(language, 'groupPrize')}</div>
+      </div>
       <div className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-[#61766d]"><CircleAlert size={14} className="mt-0.5 shrink-0" /> {t(language, 'sendReference')}</div>
       <div className="mt-4 flex gap-3 border-t border-[#cfc4ac] pt-4 text-[10px] text-[#61766d]"><ShieldCheck size={15} className="shrink-0" /> {t(language, 'verifyPayment')}</div>
     </section>

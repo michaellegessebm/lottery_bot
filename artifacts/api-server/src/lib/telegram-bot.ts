@@ -20,7 +20,7 @@ import {
   type LotteryGame,
   type TelegramPlayer,
 } from "./lottery";
-import { botText, type Language } from "./bot-copy";
+import { botText, LOTTERY_PRIZES_BIRR, type Language } from "./bot-copy";
 import { notifyDrawParticipants } from "./telegram-notifications";
 import {
   answerTelegramCallback,
@@ -35,6 +35,10 @@ import { getTelegramAdminIds, isTelegramAdmin } from "./telegram-auth";
 
 let botStarted = false;
 let nextOffset: number | undefined;
+const pendingAdminDraws = new Map<
+  string,
+  { game: LotteryGame; expiresAt: number }
+>();
 
 function playerFromTelegram(
   user: { id: number; first_name: string; username?: string },
@@ -64,16 +68,24 @@ function choiceKeyboard(
   game: LotteryGame,
   unavailable: number[],
   language: Language,
+  pageIndex = 0,
 ): TelegramReplyMarkup {
   const choices =
     game === "number"
       ? Array.from({ length: 100 }, (_, index) => index + 1)
       : Array.from({ length: 10 }, (_, index) => index * 10 + 1);
+  const pageSize = game === "number" ? 25 : 10;
+  const pageCount = Math.ceil(choices.length / pageSize);
+  const currentPage = Math.max(0, Math.min(pageIndex, pageCount - 1));
+  const pageChoices = choices.slice(
+    currentPage * pageSize,
+    (currentPage + 1) * pageSize,
+  );
   const columns = game === "number" ? 5 : 2;
   const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-  for (let index = 0; index < choices.length; index += columns) {
+  for (let index = 0; index < pageChoices.length; index += columns) {
     rows.push(
-      choices.slice(index, index + columns).map((choice) => {
+      pageChoices.slice(index, index + columns).map((choice) => {
         const taken = unavailable.includes(choice);
         const value =
           game === "number"
@@ -85,6 +97,22 @@ function choiceKeyboard(
         };
       }),
     );
+  }
+  if (pageCount > 1) {
+    const pageControls: Array<{ text: string; callback_data: string }> = [];
+    if (currentPage > 0) {
+      pageControls.push({
+        text: botText(language, "previousPage"),
+        callback_data: `page:${game}:${currentPage - 1}`,
+      });
+    }
+    if (currentPage < pageCount - 1) {
+      pageControls.push({
+        text: botText(language, "nextPage"),
+        callback_data: `page:${game}:${currentPage + 1}`,
+      });
+    }
+    rows.push(pageControls);
   }
   rows.push([{ text: botText(language, "backToMenu"), callback_data: "menu" }]);
   return { inline_keyboard: rows };
@@ -114,6 +142,20 @@ function adminKeyboard(language: Language): TelegramReplyMarkup {
         {
           text: botText(language, "adminDrawGroup"),
           callback_data: "admin:draw:group",
+        },
+      ],
+      [{ text: botText(language, "backToMenu"), callback_data: "menu" }],
+    ],
+  };
+}
+
+function drawPromptKeyboard(language: Language): TelegramReplyMarkup {
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: botText(language, "drawPromptCancelled"),
+          callback_data: "admin:cancel-draw",
         },
       ],
       [{ text: botText(language, "backToMenu"), callback_data: "menu" }],
@@ -159,6 +201,7 @@ async function sendGameChoices(
   chatId: string,
   player: TelegramPlayer,
   game: LotteryGame,
+  pageIndex = 0,
 ) {
   const state = await getLotteryState(player);
   const language: Language = state.player.language === "am" ? "am" : "en";
@@ -171,10 +214,18 @@ async function sendGameChoices(
     game === "number"
       ? botText(language, "numberPrompt")
       : botText(language, "groupPrompt");
+  const pageCount = game === "number" ? 4 : 1;
+  const pageInfo =
+    pageCount > 1
+      ? `\n${botText(language, "pageNotice", {
+          page: Math.max(0, Math.min(pageIndex, pageCount - 1)) + 1,
+          pages: pageCount,
+        })}`
+      : "";
   await sendTelegramMessage(
     chatId,
-    `${title}\n${botText(language, "choicesAvailable", { count: choices })}\n${botText(language, "choiceLegend")}`,
-    choiceKeyboard(game, unavailable, language),
+    `${title}\n${botText(language, "choicesAvailable", { count: choices })}${pageInfo}\n${botText(language, "choiceLegend")}`,
+    choiceKeyboard(game, unavailable, language, pageIndex),
   );
 }
 
@@ -373,6 +424,7 @@ async function handleWinnerContact(
           game: gameLabel(adminLanguage, winner.game),
           number: winner.winningNumber,
           choice: formatChoice(winner.game, winner.choice),
+          prize: LOTTERY_PRIZES_BIRR[winner.game],
           phone: contact.phone_number,
         }),
       );
@@ -419,6 +471,49 @@ async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
   const text = update.text?.trim() ?? "";
   const [rawCommand, ...args] = text.split(/\s+/);
   const command = rawCommand?.split("@")[0]?.toLowerCase() ?? "";
+
+  const pendingDraw = pendingAdminDraws.get(player.telegramId);
+  if (pendingDraw) {
+    if (pendingDraw.expiresAt <= Date.now()) {
+      pendingAdminDraws.delete(player.telegramId);
+      await sendTelegramMessage(chatId, botText(language, "drawPromptExpired"), adminKeyboard(language));
+      return;
+    }
+    if (command === "/cancel") {
+      pendingAdminDraws.delete(player.telegramId);
+      await sendTelegramMessage(chatId, botText(language, "drawPromptCancelled"), adminKeyboard(language));
+      return;
+    }
+    if (text.startsWith("/") && command === "/draw") {
+      pendingAdminDraws.delete(player.telegramId);
+    } else if (text.startsWith("/")) {
+      pendingAdminDraws.delete(player.telegramId);
+    } else {
+      const winningNumber = Number(text);
+      if (!isTelegramAdmin(player.telegramId)) {
+        pendingAdminDraws.delete(player.telegramId);
+        await sendTelegramMessage(chatId, botText(language, "adminRequired"));
+        return;
+      }
+      if (!Number.isInteger(winningNumber) || winningNumber < 1 || winningNumber > 100) {
+        await sendTelegramMessage(
+          chatId,
+          botText(language, "adminDrawInvalid"),
+          drawPromptKeyboard(language),
+        );
+        return;
+      }
+      pendingAdminDraws.delete(player.telegramId);
+      await handleAdminCommand(
+        chatId,
+        player,
+        "/draw",
+        [pendingDraw.game, String(winningNumber)],
+        language,
+      );
+      return;
+    }
+  }
 
   if (command === "/start") {
     await sendStart(chatId, player);
@@ -582,12 +677,28 @@ async function handleAdminCallback(
     await sendTelegramMessage(chatId, botText(language, "adminMenuTitle"), adminKeyboard(language));
     return;
   }
-  if (action === "draw:number" || action === "draw:group") {
-    const game = action.slice("draw:".length);
+  if (action === "cancel-draw") {
+    pendingAdminDraws.delete(player.telegramId);
     await sendTelegramMessage(
       chatId,
-      botText(language, "adminDrawPrompt", { game }),
+      botText(language, "drawPromptCancelled"),
       adminKeyboard(language),
+    );
+    return;
+  }
+  if (action === "draw:number" || action === "draw:group") {
+    const game = action.slice("draw:".length);
+    pendingAdminDraws.set(player.telegramId, {
+      game: game as LotteryGame,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "adminDrawPrompt", {
+        game: gameLabel(language, game as LotteryGame),
+        gameCommand: game,
+      }),
+      drawPromptKeyboard(language),
     );
     return;
   }
@@ -638,6 +749,7 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
   const [action, gameValue, choiceValue] = (update.data ?? "").split(":");
   try {
     if (action === "menu") {
+      pendingAdminDraws.delete(player.telegramId);
       await answerTelegramCallback(update.id);
       await sendStart(chatId, player);
       return;
@@ -698,6 +810,16 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
       return;
     }
     if (
+      action === "page" &&
+      (gameValue === "number" || gameValue === "group") &&
+      choiceValue &&
+      /^\d+$/.test(choiceValue)
+    ) {
+      await answerTelegramCallback(update.id);
+      await sendGameChoices(chatId, player, gameValue, Number(choiceValue));
+      return;
+    }
+    if (
       action === "taken" &&
       (gameValue === "number" || gameValue === "group") &&
       choiceValue
@@ -729,6 +851,7 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
           ),
           price: settings.ticketPriceBirr,
           instructions: settings.paymentInstructions,
+          prizes: botText(language, "prizeDetails"),
         }),
         {
           inline_keyboard: [

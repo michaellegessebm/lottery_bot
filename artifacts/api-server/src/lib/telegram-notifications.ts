@@ -1,5 +1,5 @@
 import { getPlayerLanguage } from "./lottery";
-import { botText, type Language } from "./bot-copy";
+import { botText, LOTTERY_PRIZES_BIRR, type Language } from "./bot-copy";
 import { sendTelegramMessage, type TelegramReplyMarkup } from "./telegram-api";
 import type { announceResult } from "./lottery";
 
@@ -34,7 +34,9 @@ export async function notifyDrawParticipants(
       });
       const isWinner = winnerIds.has(telegramId);
       const personalResult = isWinner
-        ? botText(language, "winnerNotice")
+        ? botText(language, "winnerNotice", {
+            prize: LOTTERY_PRIZES_BIRR[result.draw.game as "number" | "group"],
+          })
         : botText(language, "nonWinnerNotice", {
             game,
             number: winningNumber,
