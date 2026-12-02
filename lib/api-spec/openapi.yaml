@@ -346,6 +346,15 @@ components:
         createdAt:
           type: string
       required: [id, game, choice, status, heldUntil, transactionReference, playerName, createdAt]
+    ChoiceAvailability:
+      type: object
+      properties:
+        choice:
+          type: integer
+        status:
+          type: string
+          enum: [held, pending, paid]
+      required: [choice, status]
     LotteryState:
       type: object
       properties:
@@ -375,7 +384,19 @@ components:
               items:
                 type: integer
           required: [number, group]
-      required: [player, ticketPriceBirr, paymentInstructions, draws, reservations, unavailable]
+        availability:
+          type: object
+          properties:
+            number:
+              type: array
+              items:
+                $ref: "#/components/schemas/ChoiceAvailability"
+            group:
+              type: array
+              items:
+                $ref: "#/components/schemas/ChoiceAvailability"
+          required: [number, group]
+      required: [player, ticketPriceBirr, paymentInstructions, draws, reservations, unavailable, availability]
     AdminState:
       type: object
       properties:

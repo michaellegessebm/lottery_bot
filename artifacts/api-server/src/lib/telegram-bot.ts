@@ -68,9 +68,16 @@ function mainKeyboard(language: Language, isAdmin = false): TelegramReplyMarkup 
 function choiceKeyboard(
   game: LotteryGame,
   unavailable: number[],
+  availability: Array<{
+    choice: number;
+    status: "held" | "pending" | "paid";
+  }>,
   language: Language,
   pageIndex = 0,
 ): TelegramReplyMarkup {
+  const statusByChoice = new Map(
+    availability.map(({ choice, status }) => [choice, status]),
+  );
   const choices =
     game === "number"
       ? Array.from({ length: 100 }, (_, index) => index + 1)
@@ -88,12 +95,15 @@ function choiceKeyboard(
     rows.push(
       pageChoices.slice(index, index + columns).map((choice) => {
         const taken = unavailable.includes(choice);
+        const status = statusByChoice.get(choice);
+        const indicator =
+          status === "paid" ? "🔴" : status ? "🔵" : "🟢";
         const value =
           game === "number"
             ? String(choice)
             : `${choice}-${Math.min(choice + 9, 100)}`;
         return {
-          text: `${taken ? "🔴" : "🟢"} ${value}`,
+          text: `${indicator} ${value}`,
           callback_data: `${taken ? "taken" : "pick"}:${game}:${choice}`,
         };
       }),
@@ -208,6 +218,7 @@ async function sendGameChoices(
   const state = await getLotteryState(player);
   const language: Language = state.player.language === "am" ? "am" : "en";
   const unavailable = state.unavailable[game];
+  const availability = state.availability[game];
   const choices =
     game === "number"
       ? 100 - unavailable.length
@@ -237,7 +248,7 @@ async function sendGameChoices(
   await sendTelegramMessage(
     chatId,
     `${title}\n${botText(language, "choicesAvailable", { count: choices })}${pageInfo}\n${botText(language, "choiceLegend")}`,
-    choiceKeyboard(game, unavailable, language, pageIndex),
+    choiceKeyboard(game, unavailable, availability, language, pageIndex),
   );
 }
 

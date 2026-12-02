@@ -40,6 +40,7 @@ declare global {
 
 const gameNames = { number: 'Lucky number', group: 'Number group' } as const;
 type Game = keyof typeof gameNames;
+type ChoiceStatus = 'held' | 'pending' | 'paid';
 
 function money(value: number) {
   return new Intl.NumberFormat('en-US').format(value);
@@ -81,6 +82,15 @@ function AppFrame() {
     window.Telegram?.WebApp?.expand?.();
     lottery.mutate({ data: { initData: session } });
   }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    const interval = window.setInterval(
+      () => lottery.mutate({ data: { initData: session } }),
+      15_000,
+    );
+    return () => window.clearInterval(interval);
+  }, [session, lottery.mutate]);
 
   useEffect(() => {
     if (session && isAdminPath) admin.mutate({ data: { initData: session } });
@@ -267,6 +277,7 @@ function AppFrame() {
             selected={selected}
             setSelected={setSelected}
             unavailable={unavailable}
+            availability={state?.availability}
             reserveChoice={reserveChoice}
             reservePending={reserve.isPending}
             activeReservations={activeReservations}
@@ -328,6 +339,10 @@ type PlayerDashboardProps = {
   selected: number | null;
   setSelected: (number: number) => void;
   unavailable?: { number: number[]; group: number[] };
+  availability?: {
+    number: Array<{ choice: number; status: ChoiceStatus }>;
+    group: Array<{ choice: number; status: ChoiceStatus }>;
+  };
   reserveChoice: () => void;
   reservePending: boolean;
   activeReservations: Reservation[];
@@ -350,14 +365,20 @@ type PlayerDashboardProps = {
 
 function PlayerDashboard(props: PlayerDashboardProps) {
   const {
-    state, loading, error, mode, setMode, selected, setSelected, unavailable,
+    state, loading, error, mode, setMode, selected, setSelected, unavailable, availability,
     reserveChoice, reservePending, activeReservations, referenceFor, setReferenceFor,
     reference, setReference, submitReference, paymentPending, notice, now, onRetry,
     errorMessage, userName, language, cancelHold, cancelPending,
   } = props;
   const { toast } = useToast();
   const blocked = mode === 'number' ? unavailable?.number ?? [] : unavailable?.group ?? [];
-  const isUnavailable = (choice: number) => blocked.includes(choice);
+  const availabilityByChoice = new Map(
+    (availability?.[mode] ?? []).map(({ choice, status }) => [choice, status]),
+  );
+  const statusFor = (choice: number): ChoiceStatus | 'available' =>
+    availabilityByChoice.get(choice) ??
+    (blocked.includes(choice) ? 'paid' : 'available');
+  const isUnavailable = (choice: number) => statusFor(choice) !== 'available';
   const choices = mode === 'number' ? Array.from({ length: 100 }, (_, i) => i + 1) : Array.from({ length: 10 }, (_, i) => i * 10 + 1);
   const choose = (choice: number) => {
     if (isUnavailable(choice)) {
@@ -413,24 +434,30 @@ function PlayerDashboard(props: PlayerDashboardProps) {
             </div>
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-semibold" aria-label={t(language, 'choiceLegend')}>
               <span className="inline-flex items-center gap-1.5 text-emerald-800"><Check size={12} /> {t(language, 'available')}</span>
-              <span className="inline-flex items-center gap-1.5 text-red-700"><X size={12} /> {t(language, 'taken')}</span>
-              <span className="text-muted-foreground">{t(language, 'choiceLegend')}</span>
+              <span className="inline-flex items-center gap-1.5 text-blue-700"><Clock3 size={12} /> {t(language, 'choiceHeldPending')}</span>
+              <span className="inline-flex items-center gap-1.5 text-red-700"><X size={12} /> {t(language, 'choicePaid')}</span>
             </div>
             {mode === 'number' ? (
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
                 {choices.map((num) => {
-                  const taken = isUnavailable(num);
+                  const status = statusFor(num);
+                  const statusLabel =
+                    status === 'paid'
+                      ? t(language, 'choicePaid')
+                      : status === 'available'
+                        ? t(language, 'available')
+                        : t(language, 'choiceHeldPending');
                   return (
                     <button
                       key={num}
                       onClick={() => choose(num)}
                       data-testid={`choice-number-${num}`}
-                      aria-label={`${t(language, 'singleNumber')} ${num}, ${t(language, taken ? 'taken' : 'available')}`}
-                      aria-disabled={taken}
+                      aria-label={`${t(language, 'singleNumber')} ${num}, ${statusLabel}`}
+                      aria-disabled={status !== 'available'}
                       aria-pressed={selected === num}
-                      className={`inline-flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border text-sm font-bold transition-all duration-150 ${selected === num ? 'border-primary bg-primary text-primary-foreground shadow-[0_5px_14px_rgba(28,65,56,.2)]' : taken ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:-translate-y-0.5 hover:bg-emerald-100'}`}
+                      className={`inline-flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border text-sm font-bold transition-all duration-150 ${selected === num ? 'border-primary bg-primary text-primary-foreground shadow-[0_5px_14px_rgba(28,65,56,.2)]' : status === 'paid' ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100' : status === 'available' ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:-translate-y-0.5 hover:bg-emerald-100' : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'}`}
                     >
-                      {taken ? <X size={11} strokeWidth={2.5} /> : <Check size={11} strokeWidth={2.5} />}
+                      {status === 'paid' ? <X size={11} strokeWidth={2.5} /> : status === 'available' ? <Check size={11} strokeWidth={2.5} /> : <Clock3 size={11} strokeWidth={2.5} />}
                       <span>{num}</span>
                     </button>
                   );
@@ -439,19 +466,25 @@ function PlayerDashboard(props: PlayerDashboardProps) {
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {choices.map((start) => {
-                  const taken = isUnavailable(start);
+                  const status = statusFor(start);
+                  const statusLabel =
+                    status === 'paid'
+                      ? t(language, 'choicePaid')
+                      : status === 'available'
+                        ? t(language, 'available')
+                        : t(language, 'choiceHeldPending');
                   return (
                     <button
                       key={start}
                       onClick={() => choose(start)}
                       data-testid={`choice-group-${start}`}
-                      aria-label={`${start}–${start + 9}, ${t(language, taken ? 'taken' : 'available')}`}
-                      aria-disabled={taken}
+                      aria-label={`${start}–${start + 9}, ${statusLabel}`}
+                      aria-disabled={status !== 'available'}
                       aria-pressed={selected === start}
-                      className={`flex min-h-[74px] flex-col items-start justify-center rounded-xl border px-3 transition-all ${selected === start ? 'border-primary bg-primary text-primary-foreground' : taken ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100'}`}
+                      className={`flex min-h-[74px] flex-col items-start justify-center rounded-xl border px-3 transition-all ${selected === start ? 'border-primary bg-primary text-primary-foreground' : status === 'paid' ? 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100' : status === 'available' ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100' : 'border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100'}`}
                     >
                       <span className="mono-face flex items-center gap-1 text-[9px] uppercase tracking-[.15em] opacity-75">
-                        {taken ? <X size={11} /> : <Check size={11} />}
+                        {status === 'paid' ? <X size={11} /> : status === 'available' ? <Check size={11} /> : <Clock3 size={11} />}
                         {t(language, 'group10')} {String((start - 1) / 10 + 1).padStart(2, '0')}
                       </span>
                       <span className="mt-1 text-base font-extrabold">{start}–{start + 9}</span>

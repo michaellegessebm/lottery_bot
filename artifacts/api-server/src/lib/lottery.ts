@@ -276,6 +276,7 @@ export async function getLotteryState(player: TelegramPlayer) {
           .select({
             game: lotteryDraws.game,
             choice: lotteryReservations.choice,
+            status: lotteryReservations.status,
           })
           .from(lotteryReservations)
           .innerJoin(lotteryDraws, eq(lotteryReservations.drawId, lotteryDraws.id))
@@ -287,6 +288,20 @@ export async function getLotteryState(player: TelegramPlayer) {
           );
 
   const settings = readSettings();
+  const availability = {
+    number: occupied
+      .filter((entry) => entry.game === "number")
+      .map((entry) => ({
+        choice: entry.choice,
+        status: entry.status as "held" | "pending" | "paid",
+      })),
+    group: occupied
+      .filter((entry) => entry.game === "group")
+      .map((entry) => ({
+        choice: entry.choice,
+        status: entry.status as "held" | "pending" | "paid",
+      })),
+  };
   return {
     player: {
       telegramId: savedPlayer.telegramId,
@@ -306,13 +321,10 @@ export async function getLotteryState(player: TelegramPlayer) {
       reservationView(reservation, game as LotteryGame, firstName),
     ),
     unavailable: {
-      number: occupied
-        .filter((entry) => entry.game === "number")
-        .map((entry) => entry.choice),
-      group: occupied
-        .filter((entry) => entry.game === "group")
-        .map((entry) => entry.choice),
+      number: availability.number.map((entry) => entry.choice),
+      group: availability.group.map((entry) => entry.choice),
     },
+    availability,
   };
 }
 

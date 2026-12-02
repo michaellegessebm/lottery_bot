@@ -20,7 +20,7 @@ const english = {
   groupPrompt:
     "Choose one available group. Groups are 1–10, 11–20, and so on through 91–100.",
   choicesAvailable: "{{count}} choices available.",
-  choiceLegend: "🟢 Available · 🔴 Taken",
+  choiceLegend: "🟢 Available · 🔵 Held / waiting · 🔴 Paid",
   choiceTaken: "This choice is taken. Please choose another.",
   pageNotice: "Page {{page}} of {{pages}}.",
   previousPage: "Previous",
@@ -129,7 +129,7 @@ const amharic: Record<BotMessageKey, string> = {
   groupPrompt:
     "ክፍት ቡድን ይምረጡ። ቡድኖቹ 1–10፣ 11–20 እና በዚሁ መልኩ እስከ 91–100 ናቸው።",
   choicesAvailable: "{{count}} ምርጫዎች ክፍት ናቸው።",
-  choiceLegend: "🟢 ክፍት · 🔴 ተይዟል",
+  choiceLegend: "🟢 ክፍት · 🔵 ተይዟል/ማረጋገጫ ይጠብቃል · 🔴 ተከፍሏል",
   choiceTaken: "ይህ ምርጫ ተይዟል። እባክዎ ሌላ ይምረጡ።",
   pageNotice: "ገጽ {{page}} ከ {{pages}}።",
   previousPage: "ቀዳሚ",

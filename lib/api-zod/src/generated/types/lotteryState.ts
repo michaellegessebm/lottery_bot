@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Draw } from './draw';
+import type { LotteryStateAvailability } from './lotteryStateAvailability';
 import type { LotteryStateUnavailable } from './lotteryStateUnavailable';
 import type { Player } from './player';
 import type { Reservation } from './reservation';
@@ -17,4 +18,5 @@ export interface LotteryState {
   draws: Draw[];
   reservations: Reservation[];
   unavailable: LotteryStateUnavailable;
+  availability: LotteryStateAvailability;
 }

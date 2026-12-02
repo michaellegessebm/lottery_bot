@@ -164,9 +164,28 @@ export interface Reservation {
   createdAt: string;
 }
 
+export type ChoiceAvailabilityStatus = typeof ChoiceAvailabilityStatus[keyof typeof ChoiceAvailabilityStatus];
+
+
+export const ChoiceAvailabilityStatus = {
+  held: 'held',
+  pending: 'pending',
+  paid: 'paid',
+} as const;
+
+export interface ChoiceAvailability {
+  choice: number;
+  status: ChoiceAvailabilityStatus;
+}
+
 export type LotteryStateUnavailable = {
   number: number[];
   group: number[];
+};
+
+export type LotteryStateAvailability = {
+  number: ChoiceAvailability[];
+  group: ChoiceAvailability[];
 };
 
 export interface LotteryState {
@@ -176,6 +195,7 @@ export interface LotteryState {
   draws: Draw[];
   reservations: Reservation[];
   unavailable: LotteryStateUnavailable;
+  availability: LotteryStateAvailability;
 }
 
 export type AdminStateCounts = {

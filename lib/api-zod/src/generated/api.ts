@@ -56,6 +56,16 @@ export const GetLotteryStateResponse = zod.object({
   "unavailable": zod.object({
   "number": zod.array(zod.int()),
   "group": zod.array(zod.int())
+}),
+  "availability": zod.object({
+  "number": zod.array(zod.object({
+  "choice": zod.int(),
+  "status": zod.enum(['held', 'pending', 'paid'])
+})),
+  "group": zod.array(zod.object({
+  "choice": zod.int(),
+  "status": zod.enum(['held', 'pending', 'paid'])
+}))
 })
 })
 
