@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import {
   AnnounceLotteryResultBody,
   AnnounceLotteryResultResponse,
@@ -23,8 +24,10 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import {
   announceResult,
   cancelReservation,
-  getPlayerLanguage,
+  findReservationByPaymentReference,
+  getPaymentSettings,
   getAdminState,
+  getPlayerLanguage,
   getLotteryState,
   reserveChoice,
   reviewPayment,
@@ -53,6 +56,140 @@ function sendError(req: Request, res: Response, error: unknown): void {
   req.log.error({ err: error }, "Lottery API request failed.");
   res.status(500).json({ error: "Unable to complete the lottery request." });
 }
+
+function hasValidLedgerToken(req: Request, expectedToken: string): boolean {
+  const authorization = req.header("authorization") ?? "";
+  const providedToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!providedToken) return false;
+  const provided = Buffer.from(providedToken, "utf8");
+  const expected = Buffer.from(expectedToken, "utf8");
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
+router.post("/webhooks/ai-sms-ledger", async (req, res): Promise<void> => {
+  const expectedToken = process.env.AI_SMS_LEDGER_WEBHOOK_TOKEN;
+  const allowedSenders = (process.env.AI_SMS_LEDGER_ALLOWED_SENDERS ?? "")
+    .split(",")
+    .map((sender) => sender.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (!expectedToken || expectedToken.length < 32 || allowedSenders.length === 0) {
+    res.status(503).json({ error: "SMS Ledger verification is not configured." });
+    return;
+  }
+  if (!hasValidLedgerToken(req, expectedToken)) {
+    res.status(401).json({ error: "Unauthorized." });
+    return;
+  }
+
+  const payload = req.body as Record<string, unknown> | null;
+  const reference =
+    typeof payload?.transaction_number === "string"
+      ? payload.transaction_number.trim()
+      : "";
+  const amount = payload?.amount;
+  const currency =
+    typeof payload?.currency === "string"
+      ? payload.currency.trim().toUpperCase()
+      : "";
+  const transactionType =
+    typeof payload?.transaction_type === "string"
+      ? payload.transaction_type.trim().toLowerCase()
+      : "";
+  const sender =
+    typeof payload?.sender_number === "string"
+      ? payload.sender_number.trim().toLowerCase()
+      : "";
+
+  if (
+    payload?.source !== "AI_SMS_LEDGER" ||
+    payload.is_auto_triggered !== true ||
+    reference.length < 3 ||
+    reference.length > 150 ||
+    typeof amount !== "number" ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !currency ||
+    !transactionType ||
+    !sender
+  ) {
+    res.status(400).json({ error: "Invalid SMS Ledger transaction payload." });
+    return;
+  }
+  if (!allowedSenders.includes(sender)) {
+    res.status(403).json({ error: "SMS sender is not approved for verification." });
+    return;
+  }
+  if (currency !== "ETB" || transactionType !== "credit") {
+    res.status(422).json({ error: "Transaction is not a matching Birr credit." });
+    return;
+  }
+
+  const expectedAmount = getPaymentSettings().ticketPriceBirr;
+  if (
+    expectedAmount <= 0 ||
+    Math.round(amount * 100) !== Math.round(expectedAmount * 100)
+  ) {
+    res.status(422).json({ error: "Transaction amount does not match the ticket price." });
+    return;
+  }
+
+  try {
+    const matched = await findReservationByPaymentReference(reference);
+    if (!matched) {
+      res.status(409).json({ error: "No reservation matches this transaction reference yet." });
+      return;
+    }
+    if (matched.status === "paid") {
+      res.json({ status: "already_paid", reservationId: matched.id });
+      return;
+    }
+    if (matched.status !== "pending") {
+      res.status(409).json({ error: "The matched reservation is not awaiting payment review." });
+      return;
+    }
+
+    let result;
+    try {
+      result = await reviewPayment(matched.id, true);
+    } catch (error) {
+      if (error instanceof Error && "statusCode" in error) {
+        const latest = await findReservationByPaymentReference(reference);
+        if (latest?.status === "paid") {
+          res.json({ status: "already_paid", reservationId: latest.id });
+          return;
+        }
+      }
+      throw error;
+    }
+
+    try {
+      const language = await getPlayerLanguage(result.telegramId);
+      const game =
+        language === "am"
+          ? result.game === "number"
+            ? "የቁጥር ጨዋታ"
+            : "የቡድን ጨዋታ"
+          : result.game;
+      await sendTelegramMessage(
+        result.telegramId,
+        botText(language, "paymentApproved", {
+          game,
+          choice: result.reservation.choice,
+        }),
+      );
+    } catch {
+      req.log.warn(
+        { reservationId: matched.id },
+        "Payment was confirmed but the player notification could not be sent.",
+      );
+    }
+
+    res.json({ status: "paid", reservationId: matched.id });
+  } catch (error) {
+    sendError(req, res, error);
+  }
+});
 
 router.post("/lottery/state", async (req, res): Promise<void> => {
   const body = GetLotteryStateBody.safeParse(req.body);

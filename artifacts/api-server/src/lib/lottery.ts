@@ -711,6 +711,18 @@ export async function reviewPayment(reservationId: number, approved: boolean) {
   });
 }
 
+export async function findReservationByPaymentReference(reference: string) {
+  const [row] = await db
+    .select({
+      id: lotteryReservations.id,
+      status: lotteryReservations.status,
+    })
+    .from(lotteryReservations)
+    .where(eq(lotteryReservations.transactionReference, reference))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function announceResult(game: LotteryGame, winningNumber: number) {
   if (!Number.isInteger(winningNumber) || winningNumber < 1 || winningNumber > 100) {
     throw new LotteryError("Winning number must be between 1 and 100.", 400);

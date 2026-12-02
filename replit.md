@@ -13,6 +13,7 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 - Required env: `DATABASE_URL` — Postgres connection string
 - Required secret: `TELEGRAM_BOT_TOKEN`
 - Lottery settings: `TELEGRAM_ADMIN_IDS`, `LOTTERY_TICKET_PRICE_BIRR`, `LOTTERY_PAYMENT_INSTRUCTIONS`
+- SMS Ledger webhook settings: `AI_SMS_LEDGER_WEBHOOK_TOKEN` (32+ characters) and `AI_SMS_LEDGER_ALLOWED_SENDERS` (comma-separated exact SMS sender IDs)
 
 ## Stack
 
@@ -37,6 +38,7 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 - Choices are held for 15 minutes. Players may cancel an unpaid hold before expiry, but cannot cancel after submitting a payment reference. Pending references block draw announcements until reviewed.
 - The bot and Mini App support English and Amharic, with each player's language saved to their Telegram account.
 - The bot notifies players when holds expire and provides menu navigation. Telegram admins can review payments and announce draws from the bot's admin menu.
+- The AI SMS Ledger can post to `/api/webhooks/ai-sms-ledger` using a Bearer token. Only allowlisted sender IDs, ETB credits, exact ticket amounts, and matching pending references are auto-approved; raw SMS text is not stored by the lottery API.
 - Announced results are sent privately to every player with a paid entry in that draw, including the winner name(s). Winners can share their own Telegram contact to request withdrawal; the bot forwards the phone number only to configured admins and does not store it in the database.
 - Group results map winning numbers to 1–10, 11–20, and subsequent ten-number ranges through 91–100.
 - Winner prizes are 7,000 Birr for the number game and 700 Birr for the group game.
