@@ -26,6 +26,7 @@ import {
   answerTelegramCallback,
   getTelegramUpdates,
   sendTelegramMessage,
+  sendTelegramPhoto,
   telegramRequest,
   type TelegramInlineButton,
   type TelegramReplyMarkup,
@@ -202,6 +203,7 @@ async function sendGameChoices(
   player: TelegramPlayer,
   game: LotteryGame,
   pageIndex = 0,
+  showPromo = false,
 ) {
   const state = await getLotteryState(player);
   const language: Language = state.player.language === "am" ? "am" : "en";
@@ -222,6 +224,16 @@ async function sendGameChoices(
           pages: pageCount,
         })}`
       : "";
+  if (game === "number" && showPromo) {
+    try {
+      await sendTelegramPhoto(
+        chatId,
+        botText(language, "numberGamePromoCaption"),
+      );
+    } catch (error) {
+      logger.warn({ err: error }, "Could not send the number-game promo image.");
+    }
+  }
   await sendTelegramMessage(
     chatId,
     `${title}\n${botText(language, "choicesAvailable", { count: choices })}${pageInfo}\n${botText(language, "choiceLegend")}`,
@@ -806,7 +818,13 @@ async function handleCallback(update: NonNullable<TelegramUpdate["callback_query
     }
     if (action === "game" && (gameValue === "number" || gameValue === "group")) {
       await answerTelegramCallback(update.id);
-      await sendGameChoices(chatId, player, gameValue);
+      await sendGameChoices(
+        chatId,
+        player,
+        gameValue,
+        0,
+        gameValue === "number",
+      );
       return;
     }
     if (

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 export type TelegramInlineButton = {
   text: string;
   callback_data?: string;
@@ -89,6 +91,36 @@ export async function sendTelegramMessage(
     text,
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
+}
+
+export async function sendTelegramPhoto(
+  chatId: string,
+  caption: string,
+): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
+
+  const imageBytes = await readFile(
+    new URL("../assets/lottery-number-prize.jpg", import.meta.url),
+  );
+  const form = new FormData();
+  form.set("chat_id", chatId);
+  form.set("caption", caption);
+  form.set(
+    "photo",
+    new Blob([new Uint8Array(imageBytes)], { type: "image/jpeg" }),
+    "lottery-number-prize.jpg",
+  );
+
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(35_000),
+  });
+  const result = (await response.json()) as TelegramResponse<unknown>;
+  if (!response.ok || !result.ok || result.result === undefined) {
+    throw new Error("Telegram API request sendPhoto failed.");
+  }
 }
 
 export async function answerTelegramCallback(

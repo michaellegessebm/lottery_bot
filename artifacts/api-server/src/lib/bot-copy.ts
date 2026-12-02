@@ -25,6 +25,7 @@ const english = {
   pageNotice: "Page {{page}} of {{pages}}.",
   previousPage: "Previous",
   nextPage: "Next",
+  numberGamePromoCaption: "Number game prize: 7,000 Birr. Choose your number below.",
   prizeDetails: "Winner prizes: number game 7,000 Birr; group game 700 Birr.",
   held:
     "Your {{game}} choice {{choice}} is held until {{time}} East Africa Time.\n\nDeposit {{price}} Birr using:\n{{instructions}}\n\n{{prizes}}\n\nThen reply with your transaction reference. The administrator will review it. A reference alone does not confirm payment.",
@@ -133,6 +134,7 @@ const amharic: Record<BotMessageKey, string> = {
   pageNotice: "ገጽ {{page}} ከ {{pages}}።",
   previousPage: "ቀዳሚ",
   nextPage: "ቀጣይ",
+  numberGamePromoCaption: "የቁጥር ጨዋታ ሽልማት፦ 7,000 ብር። ከታች ቁጥርዎን ይምረጡ።",
   prizeDetails: "የአሸናፊ ሽልማት፦ የቁጥር ጨዋታ 7,000 ብር፤ የቡድን ጨዋታ 700 ብር።",
   held:
     "የ{{game}} ምርጫዎ {{choice}} እስከ {{time}} የምስራቅ አፍሪካ ሰዓት ድረስ ተይዟል።\n\n{{price}} ብር በዚህ መረጃ ይክፈሉ፦\n{{instructions}}\n\n{{prizes}}\n\nከዚያ የግብይት ማጣቀሻ ቁጥሩን ይላኩ። አስተዳዳሪው ያረጋግጠዋል። ማጣቀሻ ቁጥር ብቻውን ክፍያ መፈጸሙን አያረጋግጥም።",
