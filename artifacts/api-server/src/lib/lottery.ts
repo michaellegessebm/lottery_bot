@@ -650,6 +650,26 @@ export async function findCurrentHold(telegramId: string) {
     : null;
 }
 
+export async function findCurrentReceiptReservations(telegramId: string) {
+  await expireOverdueHolds();
+  const results = await db
+    .select({ reservation: lotteryReservations, game: lotteryDraws.game })
+    .from(lotteryReservations)
+    .innerJoin(lotteryPlayers, eq(lotteryReservations.playerId, lotteryPlayers.id))
+    .innerJoin(lotteryDraws, eq(lotteryReservations.drawId, lotteryDraws.id))
+    .where(
+      and(
+        eq(lotteryPlayers.telegramId, telegramId),
+        inArray(lotteryReservations.status, ["held", "pending"]),
+        eq(lotteryDraws.status, "open"),
+      ),
+    )
+    .orderBy(desc(lotteryReservations.createdAt));
+  return results.map(({ reservation, game }) =>
+    reservationView(reservation, game as LotteryGame, null),
+  );
+}
+
 export async function getAdminState() {
   await ensureOpenDraws();
   await expireOverdueHolds();

@@ -3,6 +3,7 @@ import {
   announceResult,
   cancelReservation,
   findCurrentHold,
+  findCurrentReceiptReservations,
   formatChoice,
   getAdminState,
   getLotteryState,
@@ -32,6 +33,7 @@ import {
   getTelegramUpdates,
   sendTelegramMessage,
   sendTelegramPhoto,
+  sendTelegramPhotoFileId,
   telegramRequest,
   type TelegramInlineButton,
   type TelegramReplyMarkup,
@@ -492,6 +494,97 @@ async function handleWinnerContact(
   );
 }
 
+async function handleReceiptPhoto(
+  chatId: string,
+  player: TelegramPlayer,
+  photoFileId: string,
+  userCaption: string | undefined,
+  language: Language,
+) {
+  const reservations = await findCurrentReceiptReservations(player.telegramId);
+  if (reservations.length === 0) {
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "receiptPhotoNoReservation"),
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+    );
+    return;
+  }
+
+  let reservation = reservations[0];
+  if (reservations.length > 1) {
+    const requestedId = userCaption?.match(/#\s*(\d+)/)?.[1];
+    const requestedReservation = reservations.find(
+      (item) => item.id === Number(requestedId),
+    );
+    if (!requestedReservation) {
+      await sendTelegramMessage(
+        chatId,
+        botText(language, "receiptPhotoNeedId", {
+          reservations: reservations
+            .map(
+              (item) =>
+                `#${item.id} ${gameLabel(language, item.game)} ${formatChoice(item.game, item.choice)}`,
+            )
+            .join("\n"),
+        }),
+        mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+      );
+      return;
+    }
+    reservation = requestedReservation;
+  }
+
+  const admins = getTelegramAdminIds();
+  if (admins.length === 0) {
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "receiptPhotoNoAdmins"),
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+    );
+    return;
+  }
+
+  const note = userCaption?.trim().slice(0, 350) ?? "";
+  const deliveries = await Promise.allSettled(
+    admins.map(async (adminId) => {
+      const adminLanguage = await getPlayerLanguage(adminId);
+      const caption = botText(adminLanguage, "receiptPhotoAdminCaption", {
+        player: player.firstName,
+        username: player.username ? `@${player.username}` : "not set",
+        id: reservation.id,
+        game: gameLabel(adminLanguage, reservation.game),
+        choice: formatChoice(reservation.game, reservation.choice),
+        status: statusLabel(adminLanguage, reservation.status),
+        reference: reservation.transactionReference ?? "not submitted",
+        note,
+      }).slice(0, 1024);
+      await sendTelegramPhotoFileId(adminId, photoFileId, caption);
+    }),
+  );
+  const failures = deliveries.filter((delivery) => delivery.status === "rejected").length;
+  if (failures > 0) {
+    logger.warn(
+      { failures, reservationId: reservation.id },
+      "Could not deliver a payment screenshot to every administrator.",
+    );
+  }
+  if (failures === admins.length) {
+    await sendTelegramMessage(
+      chatId,
+      botText(language, "receiptPhotoForwardFailed"),
+      mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+    );
+    return;
+  }
+
+  await sendTelegramMessage(
+    chatId,
+    botText(language, "receiptPhotoForwarded"),
+    mainKeyboard(language, isTelegramAdmin(player.telegramId)),
+  );
+}
+
 async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
   if (!update.from || update.chat.id !== update.from.id) {
     if (update.from) {
@@ -508,6 +601,17 @@ async function handleMessage(update: NonNullable<TelegramUpdate["message"]>) {
   const language: Language = savedPlayer.language === "am" ? "am" : "en";
   if (update.contact) {
     await handleWinnerContact(chatId, player, update.contact, language);
+    return;
+  }
+  const screenshot = update.photo?.at(-1);
+  if (screenshot?.file_id) {
+    await handleReceiptPhoto(
+      chatId,
+      player,
+      screenshot.file_id,
+      update.caption,
+      language,
+    );
     return;
   }
   const text = update.text?.trim() ?? "";

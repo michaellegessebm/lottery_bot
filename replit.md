@@ -35,6 +35,7 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 
 - Mini App requests use Telegram's signed `initData`; the bot's private-chat flow uses the Telegram sender ID.
 - Payment references are manually reviewed by administrators; a submitted reference alone is not verified payment.
+- Receipt screenshots sent in private chat are forwarded to configured admins with reservation context using Telegram's file ID; the app does not save the image. If a player has multiple active reservations, they must put `#<reservation ID>` in the photo caption. A screenshot does not replace the transaction reference or verify payment.
 - Choices are held for 15 minutes. Players may cancel an unpaid hold before expiry, but cannot cancel after submitting a payment reference. Pending references block draw announcements until reviewed.
 - The bot and Mini App support English and Amharic, with each player's language saved to their Telegram account.
 - The bot notifies players when holds expire and provides menu navigation. Telegram admins can review payments and announce draws from the bot's admin menu.

@@ -35,7 +35,12 @@ export type TelegramUpdate = {
   update_id: number;
   message?: {
     text?: string;
+    caption?: string;
     chat: { id: number };
+    photo?: Array<{
+      file_id: string;
+      file_size?: number;
+    }>;
     contact?: {
       phone_number: string;
       first_name: string;
@@ -123,6 +128,18 @@ export async function sendTelegramPhoto(
   if (!response.ok || !result.ok || result.result === undefined) {
     throw new Error("Telegram API request sendPhoto failed.");
   }
+}
+
+export async function sendTelegramPhotoFileId(
+  chatId: string,
+  fileId: string,
+  caption: string,
+): Promise<void> {
+  await telegramRequest("sendPhoto", {
+    chat_id: chatId,
+    photo: fileId,
+    caption,
+  });
 }
 
 export async function answerTelegramCallback(

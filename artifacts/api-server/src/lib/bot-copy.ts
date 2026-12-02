@@ -42,6 +42,18 @@ const english = {
     "Your 15-minute hold for {{game}} {{choice}} expired. That choice has been released. Use the menu below to choose again.",
   referenceReceived:
     "Reference received for {{game}} {{choice}}. It is waiting for administrator review. Your choice stays reserved until the draw is announced.",
+  receiptPhotoNoReservation:
+    "I couldn't match this screenshot to an active reservation. Choose a number first, then send the screenshot while its reservation is active.",
+  receiptPhotoNeedId:
+    "You have more than one active reservation. Add the reservation ID as #ID in the photo caption so I can match it correctly:\n{{reservations}}",
+  receiptPhotoForwarded:
+    "Your screenshot was sent privately to the administrator for review. The bot does not save it in the lottery database. Please send the transaction reference as text too; a screenshot alone does not confirm payment.",
+  receiptPhotoNoAdmins:
+    "I couldn't forward the screenshot because no administrator chat is configured. Please contact the lottery administrator.",
+  receiptPhotoForwardFailed:
+    "I couldn't deliver the screenshot to an administrator. Please try again shortly.",
+  receiptPhotoAdminCaption:
+    "Payment screenshot from {{player}} ({{username}}).\nReservation #{{id}} · {{game}} {{choice}} · status: {{status}} · reference: {{reference}}.\n{{note}}",
   noHold:
     "I couldn't find an active hold for your account. Use the menu to choose an available number or group.",
   statusNone: "You have no current reservations.",
@@ -155,6 +167,18 @@ const amharic: Record<BotMessageKey, string> = {
     "የ{{game}} {{choice}} ይዞታዎ የ15 ደቂቃ ጊዜ አልቋል። ምርጫው ተለቋል። እንደገና ለመምረጥ ከታች ያለውን ምናሌ ይጠቀሙ።",
   referenceReceived:
     "ለ{{game}} {{choice}} የሰጡት ማጣቀሻ ደርሷል። አስተዳዳሪው እስኪያረጋግጥ ይጠብቁ። የሎተሪው ውጤት እስኪገለጽ ምርጫዎ ይጠበቃል።",
+  receiptPhotoNoReservation:
+    "ይህን ስክሪንሾት ከንቁ ምርጫ ጋር ማዛመድ አልቻልኩም። መጀመሪያ ቁጥር ይምረጡ፣ ከዚያ ይዞታው ንቁ ሳለ ስክሪንሾቱን ይላኩ።",
+  receiptPhotoNeedId:
+    "ከአንድ በላይ ንቁ ምርጫ አለዎት። ከስክሪንሾቱ መግለጫ ውስጥ የምርጫውን መለያ እንደ #ID ያክሉ፦\n{{reservations}}",
+  receiptPhotoForwarded:
+    "ስክሪንሾትዎ ለግምገማ በግል ለአስተዳዳሪው ተልኳል። ቦቱ በሎተሪው ዳታቤዝ ውስጥ አያስቀምጠውም። የግብይት ማጣቀሻውን ቁጥር በጽሑፍ ይላኩ፤ ስክሪንሾት ብቻውን ክፍያን አያረጋግጥም።",
+  receiptPhotoNoAdmins:
+    "ስክሪንሾቱን ለመላክ የተዋቀረ የአስተዳዳሪ ውይይት የለም። እባክዎ የሎተሪውን አስተዳዳሪ ያነጋግሩ።",
+  receiptPhotoForwardFailed:
+    "ስክሪንሾቱን ለአስተዳዳሪ መላክ አልተቻለም። እባክዎ በቅርቡ እንደገና ይሞክሩ።",
+  receiptPhotoAdminCaption:
+    "የክፍያ ስክሪንሾት ከ{{player}} ({{username}})።\nምርጫ #{{id}} · {{game}} {{choice}} · ሁኔታ፦ {{status}} · ማጣቀሻ፦ {{reference}}።\n{{note}}",
   noHold:
     "ንቁ የቁጥር ይዞታ አላገኘሁም። ክፍት ቁጥር ወይም ቡድን ለመምረጥ ምናሌውን ይጠቀሙ።",
   statusNone: "አሁን ምንም የተያዘ ምርጫ የለዎትም።",
