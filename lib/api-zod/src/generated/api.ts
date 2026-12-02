@@ -38,6 +38,7 @@ export const GetLotteryStateResponse = zod.object({
   "paymentInstructions": zod.string(),
   "draws": zod.array(zod.object({
   "id": zod.int(),
+  "roundNumber": zod.int(),
   "game": zod.enum(['number', 'group']),
   "status": zod.enum(['open', 'announced']),
   "winningNumber": zod.int().nullable(),
@@ -183,6 +184,7 @@ export const GetAdminStateBody = zod.object({
 export const GetAdminStateResponse = zod.object({
   "draws": zod.array(zod.object({
   "id": zod.int(),
+  "roundNumber": zod.int(),
   "game": zod.enum(['number', 'group']),
   "status": zod.enum(['open', 'announced']),
   "winningNumber": zod.int().nullable(),
@@ -250,12 +252,14 @@ export const AnnounceLotteryResultBody = zod.object({
 export const AnnounceLotteryResultResponse = zod.object({
   "draw": zod.object({
   "id": zod.int(),
+  "roundNumber": zod.int(),
   "game": zod.enum(['number', 'group']),
   "status": zod.enum(['open', 'announced']),
   "winningNumber": zod.int().nullable(),
   "announcedAt": zod.string().nullable()
 }),
   "winningChoice": zod.int(),
+  "nextRoundNumber": zod.int(),
   "winnerNames": zod.array(zod.string())
 })
 

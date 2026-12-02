@@ -20,7 +20,12 @@ import {
   type LotteryGame,
   type TelegramPlayer,
 } from "./lottery";
-import { botText, LOTTERY_PRIZES_BIRR, type Language } from "./bot-copy";
+import {
+  botText,
+  formatDrawDate,
+  LOTTERY_PRIZES_BIRR,
+  type Language,
+} from "./bot-copy";
 import { notifyDrawParticipants } from "./telegram-notifications";
 import {
   answerTelegramCallback,
@@ -198,14 +203,20 @@ async function sendStart(chatId: string, player: TelegramPlayer) {
   const savedPlayer = await upsertTelegramPlayer(player);
   const settings = getPaymentSettings();
   const language: Language = savedPlayer.language === "am" ? "am" : "en";
-  await sendTelegramMessage(
-    chatId,
+  const welcome = [
     botText(language, "welcome", {
       name: player.firstName,
       price: settings.ticketPriceBirr,
     }),
-    mainKeyboard(language, isTelegramAdmin(player.telegramId)),
-  );
+    botText(language, "prizeDetails"),
+  ].join("\n\n");
+  const keyboard = mainKeyboard(language, isTelegramAdmin(player.telegramId));
+  try {
+    await sendTelegramPhoto(chatId, welcome, keyboard);
+  } catch (error) {
+    logger.warn({ err: error }, "Could not send the welcome poster; falling back to text.");
+    await sendTelegramMessage(chatId, welcome, keyboard);
+  }
 }
 
 async function sendGameChoices(
@@ -219,6 +230,9 @@ async function sendGameChoices(
   const language: Language = state.player.language === "am" ? "am" : "en";
   const unavailable = state.unavailable[game];
   const availability = state.availability[game];
+  const currentRound = state.draws.find(
+    (draw) => draw.game === game && draw.status === "open",
+  )?.roundNumber;
   const choices =
     game === "number"
       ? 100 - unavailable.length
@@ -247,7 +261,7 @@ async function sendGameChoices(
   }
   await sendTelegramMessage(
     chatId,
-    `${title}\n${botText(language, "choicesAvailable", { count: choices })}${pageInfo}\n${botText(language, "choiceLegend")}`,
+    `${currentRound ? `${botText(language, "currentRound", { round: currentRound })}\n` : ""}${title}\n${botText(language, "choicesAvailable", { count: choices })}${pageInfo}\n${botText(language, "choiceLegend")}`,
     choiceKeyboard(game, unavailable, availability, language, pageIndex),
   );
 }
@@ -386,6 +400,11 @@ async function handleAdminCommand(
         number: winningNumber,
         choice: result.displayChoice,
         winners,
+        meta: botText(language, "drawMeta", {
+          round: result.draw.roundNumber,
+          date: formatDrawDate(result.draw.announcedAt, language),
+          nextRound: result.nextRoundNumber,
+        }),
       }),
       adminKeyboard(language),
     );

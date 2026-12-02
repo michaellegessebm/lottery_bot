@@ -10,6 +10,7 @@ import type { DrawStatus } from './drawStatus';
 
 export interface Draw {
   id: number;
+  roundNumber: number;
   game: DrawGame;
   status: DrawStatus;
   /** @nullable */

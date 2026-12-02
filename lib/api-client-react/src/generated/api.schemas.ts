@@ -121,6 +121,7 @@ export const DrawStatus = {
 
 export interface Draw {
   id: number;
+  roundNumber: number;
   game: DrawGame;
   status: DrawStatus;
   /** @nullable */
@@ -213,6 +214,7 @@ export interface AdminState {
 export interface DrawResult {
   draw: Draw;
   winningChoice: number;
+  nextRoundNumber: number;
   winnerNames: string[];
 }
 

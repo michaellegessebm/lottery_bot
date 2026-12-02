@@ -10,5 +10,6 @@ import type { Draw } from './draw';
 export interface DrawResult {
   draw: Draw;
   winningChoice: number;
+  nextRoundNumber: number;
   winnerNames: string[];
 }

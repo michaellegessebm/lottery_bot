@@ -16,6 +16,8 @@ const english = {
   languageSaved: "Language updated.",
   mainMenu: "Main menu",
   backToMenu: "Back to main menu",
+  currentRound: "Current round: #{{round}}.",
+  roundNumber: "Round #{{round}}",
   numberPrompt: "Choose one available number from 1 to 100.",
   groupPrompt:
     "Choose one available group. Groups are 1–10, 11–20, and so on through 91–100.",
@@ -71,9 +73,11 @@ const english = {
   drawPending:
     "Review all submitted transaction references before announcing the result.",
   drawResult:
-    "Result announced. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}",
+    "Result announced. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}\n\n{{meta}}",
   drawAnnouncement:
-    "The {{game}} draw result is in. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}",
+    "The {{game}} draw result is in. Winning number: {{number}}. Winning choice: {{choice}}. {{winners}}\n\n{{meta}}",
+  drawMeta:
+    "Round #{{round}} · Date: {{date}} · Next round #{{nextRound}} is now open.",
   noWinners: "No confirmed players chose the winning option.",
   winnerNames: "Winners: {{names}}.",
   winnerNotice:
@@ -125,6 +129,8 @@ const amharic: Record<BotMessageKey, string> = {
   languageSaved: "ቋንቋው ተቀይሯል።",
   mainMenu: "ዋና ምናሌ",
   backToMenu: "ወደ ዋና ምናሌ",
+  currentRound: "የአሁኑ ዙር፦ #{{round}}።",
+  roundNumber: "ዙር #{{round}}",
   numberPrompt: "ከ1 እስከ 100 ያለ ክፍት ቁጥር ይምረጡ።",
   groupPrompt:
     "ክፍት ቡድን ይምረጡ። ቡድኖቹ 1–10፣ 11–20 እና በዚሁ መልኩ እስከ 91–100 ናቸው።",
@@ -180,9 +186,11 @@ const amharic: Record<BotMessageKey, string> = {
   drawPending:
     "ውጤቱን ከማወጅዎ በፊት የተላኩ ሁሉንም የክፍያ ማጣቀሻዎች ያረጋግጡ።",
   drawResult:
-    "ውጤቱ ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}",
+    "ውጤቱ ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}\n\n{{meta}}",
   drawAnnouncement:
-    "የ{{game}} ጨዋታ ውጤት ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}",
+    "የ{{game}} ጨዋታ ውጤት ታውጇል። አሸናፊ ቁጥር፦ {{number}}። አሸናፊ ምርጫ፦ {{choice}}። {{winners}}\n\n{{meta}}",
+  drawMeta:
+    "ዙር #{{round}} · ቀን፦ {{date}} · ቀጣይ ዙር #{{nextRound}} ተከፍቷል።",
   noWinners: "ከተረጋገጡ ተጫዋቾች መካከል አሸናፊውን ምርጫ የያዘ የለም።",
   winnerNames: "አሸናፊዎች፦ {{names}}።",
   winnerNotice:
@@ -230,4 +238,15 @@ export function botText(
   return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
     String(values[name] ?? ""),
   );
+}
+
+export function formatDrawDate(date: string | null, language: Language): string {
+  if (!date || Number.isNaN(new Date(date).getTime())) {
+    return language === "am" ? "ቀን አልተገኘም" : "Date unavailable";
+  }
+  return new Intl.DateTimeFormat(language === "am" ? "am-ET" : "en-ET", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Nairobi",
+  }).format(new Date(date));
 }

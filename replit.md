@@ -38,6 +38,7 @@ A Telegram lottery bot and Mini App where players reserve a number or number gro
 - Choices are held for 15 minutes. Players may cancel an unpaid hold before expiry, but cannot cancel after submitting a payment reference. Pending references block draw announcements until reviewed.
 - The bot and Mini App support English and Amharic, with each player's language saved to their Telegram account.
 - The bot notifies players when holds expire and provides menu navigation. Telegram admins can review payments and announce draws from the bot's admin menu.
+- Each game has its own sequential round number. Announcing a result opens the next round, and result messages include the announced round and East Africa date.
 - The AI SMS Ledger can post to `/api/webhooks/ai-sms-ledger` using a Bearer token. Only allowlisted sender IDs, ETB credits, exact ticket amounts, and matching pending references are auto-approved; raw SMS text is not stored by the lottery API.
 - Announced results are sent privately to every player with a paid entry in that draw, including the winner name(s). Winners can share their own Telegram contact to request withdrawal; the bot forwards the phone number only to configured admins and does not store it in the database.
 - Group results map winning numbers to 1–10, 11–20, and subsequent ten-number ranges through 91–100.

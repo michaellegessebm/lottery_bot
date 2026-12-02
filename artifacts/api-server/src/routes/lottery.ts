@@ -388,6 +388,7 @@ router.post("/admin/draws/announce", async (req, res): Promise<void> => {
     const response = {
       draw: result.draw,
       winningChoice: result.winningChoice,
+      nextRoundNumber: result.nextRoundNumber,
       winnerNames: result.winnerNames,
     };
     res.json(AnnounceLotteryResultResponse.parse(response));

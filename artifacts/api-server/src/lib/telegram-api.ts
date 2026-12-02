@@ -96,6 +96,7 @@ export async function sendTelegramMessage(
 export async function sendTelegramPhoto(
   chatId: string,
   caption: string,
+  replyMarkup?: TelegramReplyMarkup,
 ): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
@@ -106,6 +107,7 @@ export async function sendTelegramPhoto(
   const form = new FormData();
   form.set("chat_id", chatId);
   form.set("caption", caption);
+  if (replyMarkup) form.set("reply_markup", JSON.stringify(replyMarkup));
   form.set(
     "photo",
     new Blob([new Uint8Array(imageBytes)], { type: "image/jpeg" }),

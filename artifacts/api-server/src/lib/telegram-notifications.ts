@@ -1,5 +1,10 @@
 import { getPlayerLanguage } from "./lottery";
-import { botText, LOTTERY_PRIZES_BIRR, type Language } from "./bot-copy";
+import {
+  botText,
+  formatDrawDate,
+  LOTTERY_PRIZES_BIRR,
+  type Language,
+} from "./bot-copy";
 import { sendTelegramMessage, type TelegramReplyMarkup } from "./telegram-api";
 import type { announceResult } from "./lottery";
 
@@ -31,6 +36,11 @@ export async function notifyDrawParticipants(
         number: winningNumber,
         choice: result.displayChoice,
         winners,
+        meta: botText(language, "drawMeta", {
+          round: result.draw.roundNumber,
+          date: formatDrawDate(result.draw.announcedAt, language),
+          nextRound: result.nextRoundNumber,
+        }),
       });
       const isWinner = winnerIds.has(telegramId);
       const personalResult = isWinner

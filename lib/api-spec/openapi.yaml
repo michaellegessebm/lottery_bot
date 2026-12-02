@@ -313,6 +313,8 @@ components:
       properties:
         id:
           type: integer
+        roundNumber:
+          type: integer
         game:
           type: string
           enum: [number, group]
@@ -323,7 +325,7 @@ components:
           type: ["integer", "null"]
         announcedAt:
           type: ["string", "null"]
-      required: [id, game, status, winningNumber, announcedAt]
+      required: [id, roundNumber, game, status, winningNumber, announcedAt]
     Reservation:
       type: object
       properties:
@@ -426,9 +428,11 @@ components:
           $ref: "#/components/schemas/Draw"
         winningChoice:
           type: integer
+        nextRoundNumber:
+          type: integer
         winnerNames:
           type: array
           items:
             type: string
-      required: [draw, winningChoice, winnerNames]
+      required: [draw, winningChoice, nextRoundNumber, winnerNames]
 

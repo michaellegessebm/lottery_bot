@@ -6,6 +6,7 @@ import {
   gt,
   inArray,
   lt,
+  lte,
   sql,
 } from "drizzle-orm";
 import {
@@ -198,6 +199,19 @@ async function openDrawFor(game: LotteryGame) {
   return draw;
 }
 
+async function roundNumberForDraw(drawId: number, game: string): Promise<number> {
+  const [result] = await db
+    .select({ value: count() })
+    .from(lotteryDraws)
+    .where(
+      and(
+        eq(lotteryDraws.game, game),
+        lte(lotteryDraws.id, drawId),
+      ),
+    );
+  return result.value;
+}
+
 async function getVisibleDraws() {
   const open = await db
     .select()
@@ -219,7 +233,12 @@ async function getVisibleDraws() {
       .limit(1);
     if (latest) latestAnnounced.push(latest);
   }
-  return [...open, ...latestAnnounced];
+  return Promise.all(
+    [...open, ...latestAnnounced].map(async (draw) => ({
+      ...draw,
+      roundNumber: await roundNumberForDraw(draw.id, draw.game),
+    })),
+  );
 }
 
 function reservationView(
@@ -312,6 +331,7 @@ export async function getLotteryState(player: TelegramPlayer) {
     ...settings,
     draws: draws.map((draw) => ({
       id: draw.id,
+      roundNumber: draw.roundNumber,
       game: draw.game,
       status: draw.status,
       winningNumber: draw.winningNumber,
@@ -659,6 +679,7 @@ export async function getAdminState() {
   return {
     draws: draws.map((draw) => ({
       id: draw.id,
+      roundNumber: draw.roundNumber,
       game: draw.game,
       status: draw.status,
       winningNumber: draw.winningNumber,
@@ -750,6 +771,17 @@ export async function announceResult(game: LotteryGame, winningNumber: number) {
       .limit(1);
     if (!stillOpen) throw new LotteryError("This draw is already closed.", 409);
 
+    const [roundResult] = await tx
+      .select({ value: count() })
+      .from(lotteryDraws)
+      .where(
+        and(
+          eq(lotteryDraws.game, game),
+          lte(lotteryDraws.id, draw.id),
+        ),
+      );
+    const roundNumber = roundResult.value;
+
     const [pending] = await tx
       .select({ value: count() })
       .from(lotteryReservations)
@@ -825,12 +857,14 @@ export async function announceResult(game: LotteryGame, winningNumber: number) {
     return {
       draw: {
         id: announced.id,
+        roundNumber,
         game: announced.game,
         status: announced.status,
         winningNumber: announced.winningNumber,
         announcedAt: announced.announcedAt?.toISOString() ?? null,
       },
       winningChoice,
+      nextRoundNumber: roundNumber + 1,
       winnerNames: winners.map((winner) =>
         winner.username
           ? `${winner.firstName} (@${winner.username})`

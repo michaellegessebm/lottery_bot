@@ -51,6 +51,14 @@ function remainingTime(until: string) {
   return `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 }
 
+function formatDrawDate(date: string, language: AppLanguage) {
+  return new Intl.DateTimeFormat(language === 'am' ? 'am-ET' : 'en-ET', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Africa/Nairobi',
+  }).format(new Date(date));
+}
+
 function AppFrame() {
   const [location, navigate] = useLocation();
   const { toast } = useToast();
@@ -95,6 +103,15 @@ function AppFrame() {
   useEffect(() => {
     if (session && isAdminPath) admin.mutate({ data: { initData: session } });
   }, [session, isAdminPath]);
+
+  useEffect(() => {
+    if (!session || !isAdminPath) return;
+    const interval = window.setInterval(
+      () => admin.mutate({ data: { initData: session } }),
+      15_000,
+    );
+    return () => window.clearInterval(interval);
+  }, [session, isAdminPath, admin.mutate]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -571,7 +588,11 @@ function PlayerDashboard(props: PlayerDashboardProps) {
 function DrawTile({ draw, label, language }: { draw?: Draw; label: string; language: AppLanguage }) {
   return (
     <div className="flex items-center justify-between rounded-xl bg-secondary/65 px-4 py-3" data-testid={draw ? `draw-status-${draw.game}` : undefined}>
-      <div><div className="text-xs font-bold">{label}</div><div className="mt-1 text-[10px] text-muted-foreground">{draw?.status === 'announced' && draw.announcedAt ? new Date(draw.announcedAt).toLocaleString(language === 'am' ? 'am-ET' : 'en-ET') : t(language, 'resultsNotAnnounced')}</div></div>
+      <div>
+        <div className="text-xs font-bold">{label}</div>
+        {draw && <div className="mt-1 text-[10px] font-semibold text-primary">{t(language, 'roundNumber', { round: draw.roundNumber })}</div>}
+        <div className="mt-1 text-[10px] text-muted-foreground">{draw?.status === 'announced' && draw.announcedAt ? formatDrawDate(draw.announcedAt, language) : t(language, 'resultsNotAnnounced')}</div>
+      </div>
       {draw?.status === 'announced' ? <span className="mono-face flex h-9 min-w-9 items-center justify-center rounded-full bg-accent text-sm font-medium text-primary">{draw.winningNumber ?? '—'}</span> : <span className="rounded-full border border-border bg-card px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.1em] text-muted-foreground">{draw?.status === 'open' ? t(language, 'open') : t(language, 'pending')}</span>}
     </div>
   );
@@ -648,7 +669,8 @@ function AdminDashboard(props: AdminDashboardProps) {
   const pending = state?.pendingReservations ?? [];
   const openDraws = state?.draws.filter((draw) => draw.status === 'open') ?? [];
   const announced = state?.draws.filter((draw) => draw.status === 'announced') ?? [];
-  const hasOpen = openDraws.some((draw) => draw.game === game);
+  const currentGameRound = openDraws.find((draw) => draw.game === game);
+  const hasOpen = Boolean(currentGameRound);
   const announceDisabled = !hasOpen || !winningNumber || Number(winningNumber) < 1 || Number(winningNumber) > 100 || announcePending;
   return (
     <div className="rise-in">
@@ -665,7 +687,7 @@ function AdminDashboard(props: AdminDashboardProps) {
 
       <section className="mb-7 rounded-[1.7rem] border border-border bg-card p-5 shadow-[0_8px_32px_rgba(30,53,47,.035)] sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">Close a draw</div><h2 className="mt-1 text-xl font-extrabold tracking-[-.03em]">Announce winning number</h2><p className="mt-1 text-xs text-muted-foreground">Only an open draw can receive a result.</p></div>
+          <div><div className="mono-face text-[9px] uppercase tracking-[.2em] text-muted-foreground">Close a draw</div><h2 className="mt-1 text-xl font-extrabold tracking-[-.03em]">Announce winning number</h2><p className="mt-1 text-xs text-muted-foreground">{currentGameRound ? `Current round #${currentGameRound.roundNumber}. It opens automatically after the previous result.` : 'Only an open draw can receive a result.'}</p></div>
           <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-accent/25 text-primary"><Trophy size={18} /></span>
         </div>
         <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_1.25fr_auto] sm:items-end">
@@ -678,7 +700,7 @@ function AdminDashboard(props: AdminDashboardProps) {
           <button onClick={announceDraw} disabled={announceDisabled} data-testid="button-announce-result" className="inline-flex h-[46px] items-center justify-center gap-2 rounded-xl bg-primary px-5 text-xs font-extrabold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-40">{announcePending ? <LoaderCircle size={15} className="animate-spin" /> : <Trophy size={15} />} Announce result</button>
         </div>
         {!hasOpen && <p className="mt-3 text-[11px] text-muted-foreground">No open {gameNames[game].toLowerCase()} draw is currently available to announce.</p>}
-        {!!announced.length && <div className="mt-5 flex flex-wrap gap-2">{announced.slice(0, 4).map((draw) => <span key={draw.id} className="rounded-full bg-secondary px-3 py-1.5 text-[10px] font-semibold text-muted-foreground">{gameNames[draw.game]} · #{draw.id} · <strong className="mono-face text-foreground">{draw.winningNumber}</strong></span>)}</div>}
+        {!!announced.length && <div className="mt-5 flex flex-wrap gap-2">{announced.slice(0, 4).map((draw) => <span key={draw.id} className="rounded-full bg-secondary px-3 py-1.5 text-[10px] font-semibold text-muted-foreground">{gameNames[draw.game]} · Round #{draw.roundNumber} · {draw.announcedAt ? formatDrawDate(draw.announcedAt, 'en') : ''} · <strong className="mono-face text-foreground">{draw.winningNumber}</strong></span>)}</div>}
       </section>
 
       <section className="rounded-[1.7rem] border border-border bg-card shadow-[0_8px_32px_rgba(30,53,47,.035)]">
